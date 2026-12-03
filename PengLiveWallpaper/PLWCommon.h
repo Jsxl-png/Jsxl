@@ -7,12 +7,19 @@ static NSString * const PLWPrefsPath = @"/var/mobile/Library/Preferences/com.pen
 static NSString * const PLWMediaDirectory = @"/var/mobile/Library/PengLiveWallpaper";
 
 static inline NSDictionary *PLWReadPrefs(void) {
-    return [NSDictionary dictionaryWithContentsOfFile:PLWPrefsPath] ?: @{};
+    id prefs = [NSDictionary dictionaryWithContentsOfFile:PLWPrefsPath];
+    return [prefs isKindOfClass:NSDictionary.class] ? prefs : @{};
 }
 static inline BOOL PLWBool(NSDictionary *p, NSString *key, BOOL fallback) {
-    return p[key] ? [p[key] boolValue] : fallback;
+    id value = p[key];
+    return [value isKindOfClass:NSNumber.class] ? [value boolValue] : fallback;
 }
-// Accept only our generated basenames: never load arbitrary user-supplied paths.
+// A previous enabled=YES is never silently re-enabled on upgrading from 1.0.0.
+// Keep all media selections; only an explicit 1.0.1 Settings toggle grants consent.
+static inline BOOL PLWEnabled(NSDictionary *p) {
+    id revision = p[@"safetyRevision"];
+    return [revision isKindOfClass:NSNumber.class] && [revision integerValue] == 101 && PLWBool(p, @"enabled", NO);
+}
 static inline NSString *PLWMediaPath(id filename) {
     if (![filename isKindOfClass:NSString.class] || ![filename length] ||
         ![[filename lastPathComponent] isEqual:filename] || [filename hasPrefix:@"."]) return nil;

@@ -1,6 +1,6 @@
 Package: com.peng.livewallpaper
 Name: PengLiveWallpaper
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64
 Description: Independent lock/home photo and silent looping video wallpaper for iOS 16 rootless.
 Maintainer: Penggg

@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    # Apple clang is required for the modern arm64e ABI used by iOS 16 SpringBoard.
+    runs-on: macos-14
     timeout-minutes: 25
     env:
       THEOS: ${{ github.workspace }}/.theos-toolchain
@@ -25,37 +26,35 @@ jobs:
       SDK_REV: 0222fd5413cf4b9af096f37b4621afa2688572f7
     steps:
       - uses: actions/checkout@v4
-      - name: Linux cross-compilation dependencies
+      - name: Apple compiler and packaging dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y build-essential fakeroot rsync curl perl git libxml2 libtinfo5 xz-utils file
-      - name: Cache pinned Theos, SDK and compiler
+          xcrun clang --version
+          brew install make dpkg ldid
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Cache pinned Theos and iOS 16.5 SDK
         id: cache
         uses: actions/cache@v4
         with:
           path: .theos-toolchain
-          key: theos-linux-x86_64-8167f59-sdk16.5-0222fd5-test210562a-v1
-      - name: Install Theos and official Linux-supported compiler
+          key: theos-macos-8167f59-sdk16.5-0222fd5-v1
+      - name: Install Theos and pinned SDK
         if: steps.cache.outputs.cache-hit != 'true'
-        shell: bash
         run: |
           set -euo pipefail
           git clone https://github.com/theos/theos.git "$THEOS"
           git -C "$THEOS" checkout "$THEOS_REV"
           git -C "$THEOS" submodule update --init --recursive
-          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
-          curl --fail --location --retry 3 https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz -o /tmp/toolchain.tar.xz
-          tar -xJf /tmp/toolchain.tar.xz -C "$THEOS/toolchain"
+          mkdir -p "$THEOS/sdks"
           git clone --filter=blob:none --no-checkout https://github.com/theos/sdks.git /tmp/theos-sdks
           git -C /tmp/theos-sdks sparse-checkout set iPhoneOS16.5.sdk
           git -C /tmp/theos-sdks checkout "$SDK_REV"
           cp -a /tmp/theos-sdks/iPhoneOS16.5.sdk "$THEOS/sdks/"
-      - name: Build rootless arm64 and arm64e package
+      - name: Static regression checks and Apple arm64e build
         working-directory: PengLiveWallpaper
         run: |
-          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          python3 validate.py
           make clean package FINALPACKAGE=1 -j2
-      - name: Verify deb layout and architecture
+      - name: Verify rootless layout, ABI, signatures and dependencies
         working-directory: PengLiveWallpaper
         shell: bash
         run: |
@@ -64,14 +63,17 @@ jobs:
           test "${#package[@]}" -eq 1
           dpkg-deb --info "${package[0]}"
           test "$(dpkg-deb --field "${package[0]}" Architecture)" = iphoneos-arm64
-          dpkg-deb --contents "${package[0]}"
+          test "$(dpkg-deb --field "${package[0]}" Version)" = 1.0.1
           dpkg-deb --extract "${package[0]}" /tmp/plw-package
-          test -f /tmp/plw-package/var/jb/Library/MobileSubstrate/DynamicLibraries/PengLiveWallpaper.dylib
-          test -f /tmp/plw-package/var/jb/Library/PreferenceBundles/PengLiveWallpaperPrefs.bundle/PengLiveWallpaperPrefs
-          test -f /tmp/plw-package/var/jb/Library/PreferenceBundles/PengLiveWallpaperPrefs.bundle/Info.plist
-          file /tmp/plw-package/var/jb/Library/MobileSubstrate/DynamicLibraries/PengLiveWallpaper.dylib
+          python3 validate.py /tmp/plw-package
+          for binary in /tmp/plw-package/var/jb/Library/MobileSubstrate/DynamicLibraries/*.dylib /tmp/plw-package/var/jb/Library/PreferenceBundles/*.bundle/PengLiveWallpaperPrefs; do
+            xcrun lipo -verify_arch arm64 arm64e "$binary"
+            xcrun otool -hv "$binary"
+            xcrun otool -L "$binary"
+            codesign --verify --verbose "$binary"
+          done
           cd packages
-          sha256sum *.deb > SHA256SUMS
+          shasum -a 256 *.deb > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: PengLiveWallpaper-rootless-ios16

@@ -44,11 +44,15 @@
     [s setProperty:key forKey:@"key"]; [s setProperty:@(value) forKey:@"default"]; return s;
 }
 - (id)valueForSpecifier:(PSSpecifier *)specifier {
-    return PLWReadPrefs()[[specifier propertyForKey:@"key"]] ?: [specifier propertyForKey:@"default"];
+    NSString *key = [specifier propertyForKey:@"key"];
+    if ([key isEqual:@"enabled"]) return @(PLWEnabled(PLWReadPrefs()));
+    return PLWReadPrefs()[key] ?: [specifier propertyForKey:@"default"];
 }
 - (void)setValue:(id)value specifier:(PSSpecifier *)specifier {
     NSMutableDictionary *p = [PLWReadPrefs() mutableCopy];
-    p[[specifier propertyForKey:@"key"]] = value;
+    NSString *key = [specifier propertyForKey:@"key"];
+    p[key] = value;
+    if ([key isEqual:@"enabled"]) p[@"safetyRevision"] = @101;
     if (!PLWWritePrefs(p)) [self message:@"无法保存设置，请检查 mobile 用户目录权限。"];
 }
 - (void)message:(NSString *)text {
