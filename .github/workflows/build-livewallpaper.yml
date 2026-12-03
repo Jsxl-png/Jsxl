@@ -54,6 +54,19 @@ jobs:
         run: |
           python3 validate.py
           make clean package FINALPACKAGE=1 -j2
+      - name: Ad-hoc sign final universal binaries with Apple codesign
+        working-directory: PengLiveWallpaper
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=(packages/*.deb)
+          dpkg-deb --extract "${package[0]}" /tmp/plw-signed
+          dpkg-deb --control "${package[0]}" /tmp/plw-signed/DEBIAN
+          for binary in /tmp/plw-signed/var/jb/Library/MobileSubstrate/DynamicLibraries/*.dylib /tmp/plw-signed/var/jb/Library/PreferenceBundles/*.bundle/PengLiveWallpaperPrefs; do
+            codesign --force --sign - --timestamp=none "$binary"
+            codesign --verify --all-architectures --strict --verbose "$binary"
+          done
+          dpkg-deb --build --root-owner-group /tmp/plw-signed "${package[0]}"
       - name: Verify rootless layout, ABI, signatures and dependencies
         working-directory: PengLiveWallpaper
         shell: bash
