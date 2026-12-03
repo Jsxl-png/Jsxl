@@ -67,7 +67,7 @@ jobs:
           dpkg-deb --extract "${package[0]}" /tmp/plw-package
           python3 validate.py /tmp/plw-package
           for binary in /tmp/plw-package/var/jb/Library/MobileSubstrate/DynamicLibraries/*.dylib /tmp/plw-package/var/jb/Library/PreferenceBundles/*.bundle/PengLiveWallpaperPrefs; do
-            xcrun lipo -verify_arch arm64 arm64e "$binary"
+            xcrun lipo "$binary" -verify_arch arm64 arm64e
             xcrun otool -hv "$binary"
             xcrun otool -L "$binary"
             codesign --verify --verbose "$binary"

@@ -32,7 +32,7 @@
 - https://github.com/nst/iOS-Runtime-Headers/blob/master/PrivateFrameworks/SpringBoardFoundation.framework/SBFWallpaperView.h （旧壁纸视图语义参考，不直接 hook 此旧类）
 - https://github.com/MTACS/iOS-17-Runtime-Headers/blob/main/PrivateFrameworks/SpringBoard.framework/SBWallpaperController.h （现代接口参考，不构成 iOS16 真机验证）
 
-视频每 0.75 秒进行保守可见性检查，屏幕关闭、宿主隐藏/离屏、主屏被应用覆盖、检测到应用切换器、低电量模式（可关闭）或严重过热时暂停；屏幕状态/前台接口无法确认时不播放。屏幕切换、息屏钩子额外触发检查，可能有最长约 0.75 秒的暂停延迟。低电量暂停时保留视频当前帧，而不是重新解码封面。启用时有低频计时器开销；关闭时释放播放器/解码资源，但计时器仍检查总开关。
+视频仅在显式启用后每 0.75 秒进行保守可见性检查；没有任何 SpringBoard hooks。屏幕关闭、宿主隐藏/离屏、主屏被应用覆盖、切换器、低电量或严重过热时暂停；未知屏幕状态不播放。额外在亮度低于 0.05 或 SpringBoard 非 active 时暂停，仍不构成 AOD 真机验证。关闭总开关会销毁计时器、播放器、视图和协调器；启动构造函数只登记通知，UIApplicationDidFinishLaunchingNotification 后延迟两秒才读取是否启用。
 
 **已知边界**：
 - 新式海报、天气/天文/深度壁纸可能在别的场景进程渲染，宿主隐藏或素材被覆盖，需真机按系统小版本适配；不会注入 PosterBoard 进程。
@@ -42,7 +42,7 @@
 - 只在 Settings 正常完成导入后切换屏幕；不保证 Settings 被系统杀死时的后台导入。
 
 ## 本地构建
-安装 Theos、Linux iOS 交叉工具链与 **iPhoneOS16.5.sdk**（包含 Preferences 私有 framework stub）：
+安装 Theos、macOS Xcode Apple clang 与 **iPhoneOS16.5.sdk**（包含 Preferences 私有 framework stub）。不要使用旧 LLVM11 Linux 工具链编译 iOS16 arm64e：1.0.0 的 arm64e slice 标记为 subtype `0x00000002`（旧 ABI）；Apple clang 的现代版本应为 `0x80000002`：
 
 ```sh
 cd PengLiveWallpaper
@@ -55,11 +55,19 @@ make install
 目标 iOS16.0，SDK16.5，arm64 + arm64e；deb 的 rootless 架构字段为 `iphoneos-arm64`（不等于只含 arm64 单架构）。可检查文件命令输出确认两个 slice。
 
 ## GitHub Actions
-仓库 `.github/workflows/build-livewallpaper.yml` 在 main 相关路径 push 或手动运行时构建，仅 ubuntu-22.04 公共 runner，无需 macOS / 自托管 runner / 签名证书 / 新增 secret。仅授予 `contents: read`。
+仓库 `.github/workflows/build-livewallpaper.yml` 在 main 相关路径 push 或手动运行时构建，使用 `macos-15-intel`、Xcode Apple clang，无需自托管 runner、开发者证书或新增 secret；仅授予 `contents: read`。固定 Theos 与 SDK revision。严格验证两个 slice、现代 arm64e ABI 标志、代码签名、系统依赖及 rootless 路径。不会构建或修改 PengCCIcons，也不会自动修改 Sileo Packages / Release 索引。Artifact 保留30天。
 
-固定 Theos 与 SDK Git revision，编译器使用 Theos 官方 Linux 安装脚本推荐的 L1ghtmann iOSToolchain x86_64 固定 release `test-210562a`。构建原始 PengCCIcons 不在该 workflow 范围。Actions 验证 rootless 目录及主 tweak / prefs 二进制、输出 SHA256SUMS 并上传 30 天保留的 artifact。并不自动将包加入仓库根目录的 Sileo Packages 索引，也不修改原仓库 Release / Packages。
+## 1.0.1 安全模式修复说明
+用户报告 iPhone14 Pro / iOS16.3 / Dopamine 在安装后首次注销、尚未开启插件时即进入安全模式；暂无崩溃日志。已证实旧包有旧 arm64e ABI 标志，且有 CydiaSubstrate 硬加载依赖及不安全的无条件 hooks、预启动 UIKit 初始化路径。**不能在没有崩溃栈时确认哪一项造成该设备崩溃。**
 
-官方安装说明：https://theos.dev/docs/installation-linux
+1. Apple clang 重新编译现代 arm64e，非只关闭插件规避。
+2. 移除全部 Logos hooks / %orig，改为普通注入库，消除 CydiaSubstrate / MSHookMessageEx 依赖；仍由 Dopamine ElleKit 注入 SpringBoard。
+3. 私有 API 先校验返回值和参数编码，再用 NSInvocation 调用；无 objc_msgSend 强制函数指针转换；缺接口就不绘制。
+4. SpringBoard 类名使用长版本前缀，避免短 PLW 类名与其他 tweak 冲突。
+5. 新装关闭；升级保留选择但忽略旧 enabled=YES，须在新版设置重新显式开启 safetyRevision=101。关闭时零协调器/计时器/UI/播放器。
+6. 保留锁屏/主屏独立照片与视频 PHPicker、持久导入、静音循环和停用还原；并非空实现。
+
+恢复顺序：安全模式下先卸载1.0.0并注销，确认正常桌面，再安装1.0.1并注销；首次不开启，验证稳定后先试普通照片，再短H.264视频。若仍进入安全模式，不要反复注销，停用/卸载本插件并导出完整 SpringBoard .ips。编译、静态及二进制检查不能代替真机运行验证。
 
 ## 建议真机验收
 - 安装后关总开关无变化；开启后两屏不同照片和视频正确，清除/停用还原。
