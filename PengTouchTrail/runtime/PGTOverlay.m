@@ -4,8 +4,10 @@
 // and LNTouchVisualizer, Copyright (c) 2014 / 2017 conopsys, Joe / Joseph Blau.
 #import "PGTOverlay.h"
 #import "PGTGeometry.h"
+#import "PGTContinuityRules.h"
 #import "PGTGIF.h"
 #import "../shared/PGTConfig.h"
+#import "../shared/PGTMediaRules.h"
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 #import <string.h>
@@ -29,7 +31,9 @@ static const NSTimeInterval PGTLostEndTimeout = 15;
 @property (nonatomic) CFTimeInterval ended;
 @property (nonatomic) CGFloat displacement;
 @property (nonatomic) BOOL holdShown;
-@property (nonatomic, strong) UIColor *color;
+@property (nonatomic) NSUInteger colorSlot;
+@property (nonatomic) NSTimeInterval eventTimestamp;
+@property (nonatomic) UITouchPhase eventPhase;
 @end
 @implementation PGTFinger
 @end
@@ -88,6 +92,8 @@ static const NSTimeInterval PGTLostEndTimeout = 15;
 static UIColor *PGTColor(NSString *name, NSUInteger index, BOOL multicolor) {
     NSArray<NSString *> *names = @[@"purple",@"blue",@"orange",@"teal",@"pink",@"slate"];
     if (multicolor) name = names[index % names.count];
+    uint32_t custom = 0;
+    if (PGTHexColorRGB(name.UTF8String, &custom)) return [UIColor colorWithRed:((custom >> 16) & 255) / 255.0 green:((custom >> 8) & 255) / 255.0 blue:(custom & 255) / 255.0 alpha:1];
     NSDictionary<NSString *, NSArray<NSNumber *> *> *colors = @{
         @"theme":@[@.48,@.34,@.91], @"purple":@[@.60,@.36,@.96],
         @"blue":@[@.20,@.56,@1], @"orange":@[@1,@.57,@.21],
@@ -146,14 +152,20 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     [self synchronizeGeometry];
 }
 - (void)applyConfiguration:(PGTConfig *)configuration assetsBundle:(NSBundle *)bundle {
-    [self reset];
+    // Runtime decides whether privacy/media ownership requires a reset. Merely
+    // moving an appearance slider must not discard a still-valid touch stream.
     _configuration = configuration;
     _animation = nil;
     NSString *style = configuration.values[@"Style"];
-    if ([style isEqualToString:@"gif"]) style = @"focus";
-    NSString *relative = [@"styles/" stringByAppendingString:style];
-    _styleImage = bundle ? [[UIImage imageNamed:relative inBundle:bundle compatibleWithTraitCollection:self.traitCollection] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal] : nil;
-    if (!_styleImage && bundle) _styleImage = [[UIImage imageNamed:@"styles/focus" inBundle:bundle compatibleWithTraitCollection:self.traitCollection] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    if (![@[@"focus", @"jellyfish", @"tiger", @"starlight"] containsObject:style]) style = @"focus";
+    // Explicit file lookup avoids imageNamed's idiom/scale/cache resolution
+    // ambiguity for a dynamically found, non-main resource bundle.
+    NSString *path = [bundle pathForResource:style ofType:@"png" inDirectory:@"styles"];
+    _styleImage = path ? [UIImage imageWithContentsOfFile:path] : nil;
+    if (!_styleImage && bundle) {
+        path = [bundle pathForResource:@"focus" ofType:@"png" inDirectory:@"assets/styles"];
+        _styleImage = path ? [UIImage imageWithContentsOfFile:path] : nil;
+    }
     [self setNeedsDisplay];
 }
 - (void)publishAnimation:(PGTGIFAnimation *)animation {
@@ -206,7 +218,10 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         uintptr_t token = (uintptr_t)(__bridge void *)touch;
         NSNumber *key = @(token);
         PGTFinger *finger = _fingers[key];
-        if (phase == UITouchPhaseBegan && finger) { [_fingers removeObjectForKey:key]; finger = nil; }
+        if (phase == UITouchPhaseBegan && finger && (finger.ended || finger.eventTimestamp != touch.timestamp)) { [_fingers removeObjectForKey:key]; finger = nil; }
+        // Some system dispatch paths forward the same began/move twice. Consume
+        // each touch timestamp/phase once, without discarding its earlier trail.
+        if (finger && PGTDuplicateTouch(finger.eventTimestamp, finger.eventPhase, touch.timestamp, phase)) continue;
         UIWindow *touchWindow = touch.window;
         UIScreen *screen = source.screen;
         if (touchWindow && touchWindow.screen != screen) continue;
@@ -237,10 +252,12 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
             finger.token = token;
             finger.origin = point;
             finger.began = now;
-            finger.color = PGTColor(_configuration.values[@"TrailColor"], _colorIndex++, [_configuration.values[@"Multicolor"] boolValue]);
+            finger.colorSlot = _colorIndex++;
             _fingers[key] = finger;
         }
         if (finger.ended) continue;
+        finger.eventTimestamp = touch.timestamp;
+        finger.eventPhase = phase;
         finger.updated = now;
         finger.location = point;
         finger.displacement = MAX(finger.displacement, PGTDistance(finger.origin, point));
@@ -323,9 +340,10 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     CGContextSetLineCap(context, kCGLineCapRound);
     CGContextSetLineJoin(context, kCGLineJoinRound);
     for (PGTFinger *finger in _fingers.allValues) {
+        UIColor *color = PGTColor(settings[@"TrailColor"], finger.colorSlot, [settings[@"Multicolor"] boolValue]);
         for (NSUInteger i = 1; i < finger->count; i++) {
             CGFloat fade = MAX(0, 1 - (now - finger->times[i]) / duration);
-            CGContextSetStrokeColorWithColor(context, [finger.color colorWithAlphaComponent:opacity * fade].CGColor);
+            CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:opacity * fade].CGColor);
             CGContextSetLineWidth(context, width);
             CGContextMoveToPoint(context, finger->points[i - 1].x, finger->points[i - 1].y);
             CGContextAddLineToPoint(context, finger->points[i].x, finger->points[i].y);
@@ -334,7 +352,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         CGFloat endFade = finger.ended ? MAX(0, 1 - (now - finger.ended) / .2) : 1;
         if (endFade <= 0) continue;
         // Multicolor is applied ONLY to the trail / ring, never to PNG or GIF pixels.
-        CGContextSetStrokeColorWithColor(context, [finger.color colorWithAlphaComponent:opacity * endFade].CGColor);
+        CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:opacity * endFade].CGColor);
         CGContextSetLineWidth(context, MAX(1, width * .6));
         CGFloat radius = MAX(7, size * .24);
         CGContextStrokeEllipseInRect(context, CGRectMake(finger.location.x - radius, finger.location.y - radius, radius * 2, radius * 2));
@@ -350,7 +368,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
             CGContextSetStrokeColorWithColor(context, [UIColor.whiteColor colorWithAlphaComponent:opacity * endFade].CGColor);
             CGContextSetLineWidth(context, 2);
             CGContextStrokeEllipseInRect(context, CGRectMake(center.x - size * .35, center.y - size * .35, size * .7, size * .7));
-            CGContextSetFillColorWithColor(context, [finger.color colorWithAlphaComponent:opacity * endFade * .5].CGColor);
+            CGContextSetFillColorWithColor(context, [color colorWithAlphaComponent:opacity * endFade * .5].CGColor);
             CGContextFillEllipseInRect(context, CGRectMake(center.x - 3, center.y - 3, 6, 6));
         }
     }

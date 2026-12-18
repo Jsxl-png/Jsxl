@@ -1,6 +1,8 @@
 #import "PGTPrefsController.h"
 #import "PGTPrefsSupport.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <PhotosUI/PhotosUI.h>
+#import <math.h>
 
 static UILabel *PGTLabel(NSString *text, UIFontTextStyle style) {
     UILabel *label = UILabel.new; label.text = text; label.font = [UIFont preferredFontForTextStyle:style]; label.adjustsFontForContentSizeCategory = YES; label.numberOfLines = 0; return label;
@@ -83,7 +85,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
 }
 @end
 
-@interface PGTPrefsController () <UIDocumentPickerDelegate>
+@interface PGTPrefsController () <UIDocumentPickerDelegate, PHPickerViewControllerDelegate, UIColorPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate>
 @property(nonatomic) PGTLocalScrollView *scroll;
 @property(nonatomic) UIStackView *content;
 @property(nonatomic) PGTPreviewView *preview;
@@ -98,6 +100,10 @@ static void PGTError(UIViewController *controller, NSError *error) {
 @property(nonatomic) NSMutableArray<UIButton *> *colorButtons;
 @property(nonatomic) UISegmentedControl *position;
 @property(nonatomic) BOOL importing;
+@property(nonatomic) BOOL choosingImportSource;
+@property(nonatomic) NSUInteger importGeneration;
+@property(nonatomic) UIViewController *importPicker;
+@property(nonatomic) UIButton *customColorButton;
 @property(nonatomic) UIButton *addGIFButton;
 @property(nonatomic) NSDictionary *gifListState;
 @end
@@ -168,8 +174,8 @@ static void PGTError(UIViewController *controller, NSError *error) {
     UIStackView *gifActions = PGTStack(@[self.addGIFButton,trash],UILayoutConstraintAxisHorizontal); gifActions.spacing = 6;
     self.gifList = PGTStack(@[],UILayoutConstraintAxisVertical); self.gifList.spacing = 4;
     self.position = [[UISegmentedControl alloc] initWithItems:@[PGTText(@"触点上方",@"Above touch"),PGTText(@"触点居中",@"Centered")]]; self.position.accessibilityLabel = PGTText(@"素材位置",@"Artwork position"); [self.position addTarget:self action:@selector(positionChanged:) forControlEvents:UIControlEventValueChanged];
-    UILabel *limits = PGTLabel(PGTText(@"仅导入 GIF · ≤8 MiB · ≤512×512 · ≤120 帧 · 总解码画布 ≤1200 万像素。最多 50 张。",@"GIF only · ≤8 MiB · ≤512×512 · ≤120 frames · ≤12M decoded canvas-pixels. Up to 50 items."),UIFontTextStyleCaption1); limits.textColor = UIColor.secondaryLabelColor;
-    [self.content addArrangedSubview:PGTCard(@[PGTRow(PGTLabel(PGTText(@"GIF 素材库",@"GIF library"),UIFontTextStyleHeadline),gifActions),self.gifList,PGTAction(PGTText(@"恢复未入库素材",@"Recover unlisted media"), ^{ [weak recoverGIFs]; }),limits,[self slider:@"GIFSize" title:PGTText(@"GIF 大小",@"GIF size") minimum:16 maximum:100],[self slider:@"GIFSpeed" title:PGTText(@"播放速度",@"Playback speed") minimum:.25 maximum:3],self.position])];
+    UILabel *limits = PGTLabel(PGTText(@"照片 / 文件导入 GIF、PNG、JPEG、HEIC · 输入≤8 MiB。静态图自动缩至512；GIF≤512×512 / 120帧 / 1200万画布像素。合计最多50项。",@"Photos / Files: GIF, PNG, JPEG, HEIC · ≤8 MiB input. Stills resize to 512. GIF ≤512² / 120 frames / 12M canvas-pixels. 50 items total."),UIFontTextStyleCaption1); limits.textColor = UIColor.secondaryLabelColor;
+    [self.content addArrangedSubview:PGTCard(@[PGTRow(PGTLabel(PGTText(@"GIF / 图片素材库",@"GIF / image library"),UIFontTextStyleHeadline),gifActions),self.gifList,PGTAction(PGTText(@"恢复未入库素材",@"Recover unlisted media"), ^{ [weak recoverGIFs]; }),limits,[self slider:@"GIFSize" title:PGTText(@"素材大小",@"Artwork size") minimum:16 maximum:100],[self slider:@"GIFSpeed" title:PGTText(@"播放速度",@"Playback speed") minimum:.25 maximum:3],self.position])];
     UIButton *save = PGTAction(PGTText(@"保存当前样式",@"Save style"), ^{ [weak slotsSaving:YES]; });
     UIButton *load = PGTAction(PGTText(@"读取样式",@"Load style"), ^{ [weak slotsSaving:NO]; });
     UIStackView *presets = PGTStack(@[],UILayoutConstraintAxisHorizontal); presets.distribution = UIStackViewDistributionFillEqually; presets.spacing = 4;
@@ -186,8 +192,9 @@ static void PGTError(UIViewController *controller, NSError *error) {
         button.accessibilityIdentifier = color; button.accessibilityLabel = colorNames[i]; button.backgroundColor = swatches[i]; button.layer.cornerRadius = 16; button.layer.borderWidth = 3; [self.colorButtons addObject:button]; [colors addArrangedSubview:button];
     }
     UILabel *multicolorNote = PGTLabel(PGTText(@"同时触摸时，用不同颜色区分每根手指的触点和轨迹。保留原图案和 GIF 的颜色。",@"Use different colors for simultaneous fingers and trails. Artwork and GIF colors are preserved."),UIFontTextStyleFootnote); multicolorNote.textColor = UIColor.secondaryLabelColor;
-    [self.content addArrangedSubview:PGTCard(@[PGTLabel(PGTText(@"轨迹颜色",@"Trail color"),UIFontTextStyleHeadline),colors,[self toggle:@"Multicolor" title:PGTText(@"多指分色",@"Multicolor fingers")],multicolorNote])];
-    [self.content addArrangedSubview:PGTCard(@[[self slider:@"TrailDuration" title:PGTText(@"拖尾时长",@"Trail duration") minimum:.05 maximum:2],[self slider:@"LineWidth" title:PGTText(@"线条粗细",@"Line width") minimum:.5 maximum:12],[self slider:@"Opacity" title:PGTText(@"不透明度",@"Opacity") minimum:.1 maximum:1]])];
+    self.customColorButton = PGTAction(PGTText(@"自选颜色 · 网格 / 光谱 / 滑块",@"Custom color · grid / spectrum / sliders"), ^{ [weak chooseTrailColor]; });
+    [self.content addArrangedSubview:PGTCard(@[PGTLabel(PGTText(@"轨迹颜色",@"Trail color"),UIFontTextStyleHeadline),colors,self.customColorButton,[self toggle:@"Multicolor" title:PGTText(@"多指分色",@"Multicolor fingers")],multicolorNote])];
+    [self.content addArrangedSubview:PGTCard(@[[self slider:@"TrailDuration" title:PGTText(@"拖尾时长",@"Trail duration") minimum:.05 maximum:2],[self slider:@"LineWidth" title:PGTText(@"线条粗细",@"Line width") minimum:.5 maximum:12],[self slider:@"Opacity" title:PGTText(@"不透明度",@"Opacity") minimum:0 maximum:1]])];
     UILabel *warning = PGTLabel(PGTText(@"触点可能暴露密码和解锁手势，请避开敏感输入。\n本页试画为独立演示；系统级运行时与黑名单边界需真机验证。\n原创设计 · 作者 Pgg",@"Touches may expose passwords and unlock gestures. Avoid sensitive input.\nThis page is a local demonstration; system runtime and blacklist boundaries require on-device testing.\nOriginal design · Pgg"),UIFontTextStyleFootnote); warning.textColor = UIColor.secondaryLabelColor; warning.textAlignment = NSTextAlignmentCenter; [self.content addArrangedSubview:warning];
     [self refresh]; [self.view layoutIfNeeded]; self.scroll.contentOffset = oldOffset;
 }
@@ -206,6 +213,12 @@ static void PGTError(UIViewController *controller, NSError *error) {
     NSString *style = [PGTPreferences value:@"Style"], *color = [PGTPreferences value:@"TrailColor"];
     for (UIButton *button in self.styleButtons) { BOOL selected = [button.accessibilityIdentifier isEqualToString:style]; button.backgroundColor = selected ? [PGTPurple() colorWithAlphaComponent:.14] : UIColor.whiteColor; button.layer.borderColor = (selected ? PGTPurple() : UIColor.clearColor).CGColor; button.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0); }
     for (UIButton *button in self.colorButtons) { BOOL selected = [button.accessibilityIdentifier isEqualToString:color]; button.layer.borderColor = (selected ? UIColor.labelColor : UIColor.clearColor).CGColor; button.accessibilityTraits = UIAccessibilityTraitButton | (selected ? UIAccessibilityTraitSelected : 0); }
+    self.customColorButton.tintColor = PGTTrailColor(color);
+    self.customColorButton.accessibilityValue = color;
+    UIGraphicsImageRenderer *colorRenderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(20,20)];
+    UIColor *currentColor = PGTTrailColor(color);
+    UIImage *colorChip = [colorRenderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) { [currentColor setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(1,1,18,18)] fill]; }];
+    UIButtonConfiguration *colorConfiguration = self.customColorButton.configuration; colorConfiguration.image = colorChip; colorConfiguration.imagePlacement = NSDirectionalRectEdgeLeading; colorConfiguration.imagePadding = 8; self.customColorButton.configuration = colorConfiguration;
     self.position.selectedSegmentIndex = [[PGTPreferences value:@"Position"] isEqualToString:@"above"] ? 0 : 1;
     NSString *pause = [[PGTPreferences value:@"Paused"] boolValue] ? PGTText(@"▶ 恢复标注",@"▶ Resume annotations") : PGTText(@"Ⅱ 暂停标注",@"Ⅱ Pause annotations"); [self.pauseButton setTitle:pause forState:UIControlStateNormal];
     NSUInteger count = [[PGTPreferences value:@"Blacklist"] count]; [self.blacklistButton setTitle:[NSString stringWithFormat:PGTText(@"应用黑名单 · %lu 项  ›",@"App blacklist · %lu items  ›"),(unsigned long)count] forState:UIControlStateNormal];
@@ -218,13 +231,13 @@ static void PGTError(UIViewController *controller, NSError *error) {
     if ([state isEqual:self.gifListState]) return; self.gifListState = state;
     for (UIView *view in self.gifList.arrangedSubviews) { [self.gifList removeArrangedSubview:view]; [view removeFromSuperview]; }
     NSArray *items = state[@"items"]; __weak typeof(self) weak = self;
-    if (!items.count) [self.gifList addArrangedSubview:PGTLabel(PGTText(@"尚无素材，点“添加”从文件导入。",@"No GIFs yet. Add one from Files."),UIFontTextStyleFootnote)];
+    if (!items.count) [self.gifList addArrangedSubview:PGTLabel(PGTText(@"尚无素材，点“添加”从照片或文件导入。",@"No media yet. Add from Photos or Files."),UIFontTextStyleFootnote)];
     for (NSDictionary *item in items) {
-        NSString *identifier = item[@"id"], *filename = [identifier stringByAppendingString:@".gif"];
+        NSString *identifier = item[@"id"], *filename = [PGTGIFStore filenameForID:identifier];
         BOOL selected = [filename isEqualToString:state[@"selected"]] && [state[@"style"] isEqualToString:@"gif"];
         UIButton *button = PGTAction([NSString stringWithFormat:@"%@%@",selected ? @"✓  " : @"",item[@"name"]], ^{
             typeof(self) self = weak; if (!self) return;
-            if (![PGTGIFStore containsID:identifier]) { PGTError(self,[NSError errorWithDomain:PGTDomain code:3 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"素材缺失，请重新导入。",@"This GIF is missing. Please import it again.")}]); return; }
+            if (!filename || ![PGTGIFStore containsID:identifier]) { PGTError(self,[NSError errorWithDomain:PGTDomain code:3 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"素材缺失或文件身份不明确，请重新导入。",@"Media is missing or ambiguous. Please import it again.")}]); return; }
             [self save:@{@"GIFSelected":filename,@"Style":@"gif"}];
         });
         button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -234,40 +247,134 @@ static void PGTError(UIViewController *controller, NSError *error) {
     }
     [self.gifList addArrangedSubview:PGTLabel([NSString stringWithFormat:PGTText(@"已收藏 %lu 张 · 点选后启用 GIF 样式",@"%lu saved · select an item to use GIF style"),(unsigned long)items.count],UIFontTextStyleCaption1)];
 }
+- (void)setImportBusy:(BOOL)busy {
+    self.importing = busy; self.addGIFButton.enabled = !busy;
+    [self.addGIFButton setTitle:busy ? PGTText(@"处理中…",@"Processing…") : PGTText(@"添加",@"Add") forState:UIControlStateNormal];
+}
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    if (self.isMovingFromParentViewController || self.isBeingDismissed || self.navigationController.isBeingDismissed) {
+        self.importGeneration++; self.importPicker = nil; [self setImportBusy:NO];
+    }
+}
+- (void)finishImport:(NSDictionary *)item error:(NSError *)error generation:(NSUInteger)generation {
+    // Always main-thread publication; stale work owns no preference transaction.
+    if (generation != self.importGeneration || !self.viewIfLoaded.window) {
+        if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL];
+        if (generation == self.importGeneration) [self setImportBusy:NO];
+        return;
+    }
+    self.importPicker = nil; [self setImportBusy:NO];
+    if (!item) { if (error) PGTError(self,error); return; }
+    NSMutableArray *items = [[PGTPreferences value:@"GIFItems"] mutableCopy];
+    NSString *filename = [PGTGIFStore filenameForID:item[@"id"]];
+    if (items.count >= 50 || !filename) { [PGTGIFStore deleteID:item[@"id"] error:NULL]; return; }
+    [items addObject:item]; NSError *saveError;
+    if (![PGTPreferences patch:@{@"GIFItems":items,@"GIFSelected":filename,@"Style":@"gif"} error:&saveError]) {
+        BOOL confirmed = [saveError.userInfo[PGTRollbackConfirmedKey] boolValue];
+        NSError *cleanupError; BOOL cleaned = confirmed && [PGTGIFStore deleteID:item[@"id"] error:&cleanupError];
+        NSString *message = cleaned ? PGTText(@"导入未保存，已确认恢复原偏好并清理本次新文件。",@"Import was not saved. Original preferences restored; new file cleaned up.") : PGTText(@"导入保存未确认，新素材字节已保留，请用“恢复未入库素材”重试。",@"Import save was not confirmed. Media bytes preserved; use Recover unlisted media.");
+        [self refresh]; PGTError(self,[NSError errorWithDomain:PGTDomain code:12 userInfo:@{NSLocalizedDescriptionKey:message,NSUnderlyingErrorKey:saveError}]); return;
+    }
+    [self refresh];
+}
+- (void)presentPhotoPickerForGeneration:(NSUInteger)generation {
+    if (generation != self.importGeneration || !self.viewIfLoaded.window) { [self setImportBusy:NO]; return; }
+    PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init]; config.filter = PHPickerFilter.imagesFilter; config.selectionLimit = 1; config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config]; picker.delegate = self; self.importPicker = picker;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+- (void)presentDocumentPickerForGeneration:(NSUInteger)generation {
+    if (generation != self.importGeneration || !self.viewIfLoaded.window) { [self setImportBusy:NO]; return; }
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeImage] asCopy:YES]; picker.delegate = self; picker.allowsMultipleSelection = NO; self.importPicker = picker;
+    [self presentViewController:picker animated:YES completion:nil];
+}
 - (void)addGIF {
-    if (self.importing) return;
-    if (![PGTGIFStore isSettingsHost]) { PGTError(self,[NSError errorWithDomain:PGTDomain code:4 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"请从系统“设置”打开素材库。",@"Open the library from the Settings app.")}]); return; }
-    if ([[PGTPreferences value:@"GIFItems"] count] >= 50) { PGTError(self,[NSError errorWithDomain:PGTDomain code:5 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"最多收藏 50 张，请先删除一些素材。",@"The library is limited to 50 GIFs. Delete some first.")}]); return; }
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeGIF] asCopy:YES]; picker.delegate = self; picker.allowsMultipleSelection = NO; [self presentViewController:picker animated:YES completion:nil];
+    if (self.importing || self.presentedViewController) return;
+    if (![PGTGIFStore isSettingsHost] || [[PGTPreferences value:@"GIFItems"] count] >= 50) {
+        PGTError(self,[NSError errorWithDomain:PGTDomain code:5 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"请在系统设置中导入；素材库最多50项。",@"Import inside Settings; library limit is 50 items.")}]); return;
+    }
+    [self setImportBusy:YES]; NSUInteger generation = ++self.importGeneration;
+    UIAlertController *menu = [UIAlertController alertControllerWithTitle:PGTText(@"导入 GIF 或图片",@"Import GIF or image") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) weak = self;
+    [menu addAction:[UIAlertAction actionWithTitle:PGTText(@"从照片导入",@"From Photos") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        typeof(self) self = weak; if (!self || generation != self.importGeneration) return;
+        self.choosingImportSource = YES;
+        [self dismissViewControllerAnimated:YES completion:^{ self.choosingImportSource = NO; [self presentPhotoPickerForGeneration:generation]; }];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:PGTText(@"从文件导入",@"From Files") style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        typeof(self) self = weak; if (!self || generation != self.importGeneration) return;
+        self.choosingImportSource = YES;
+        [self dismissViewControllerAnimated:YES completion:^{ self.choosingImportSource = NO; [self presentDocumentPickerForGeneration:generation]; }];
+    }]];
+    [menu addAction:[UIAlertAction actionWithTitle:PGTText(@"取消",@"Cancel") style:UIAlertActionStyleCancel handler:^(__unused UIAlertAction *action) { if (weak.importGeneration == generation) { weak.importGeneration++; [weak setImportBusy:NO]; } }]];
+    menu.popoverPresentationController.sourceView = self.addGIFButton; menu.popoverPresentationController.sourceRect = self.addGIFButton.bounds;
+    menu.presentationController.delegate = self;
+    [self presentViewController:menu animated:YES completion:nil];
+}
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
+    (void)presentationController;
+    if (!self.choosingImportSource && self.importing && !self.importPicker && !self.presentedViewController) { self.importGeneration++; [self setImportBusy:NO]; }
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    if (controller != self.importPicker) return;
+    self.importPicker = nil; self.importGeneration++; [self setImportBusy:NO];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-    (void)controller; if (self.importing || !urls.count) return;
-    self.importing = YES; self.addGIFButton.enabled = NO; [self.addGIFButton setTitle:PGTText(@"校验中…",@"Checking…") forState:UIControlStateNormal];
-    NSURL *url = urls.firstObject; __weak typeof(self) weak = self;
+    if (controller != self.importPicker || !self.importing) return;
+    if (!urls.count) { [self documentPickerWasCancelled:controller]; return; }
+    self.importPicker = nil;
+    NSUInteger generation = self.importGeneration; NSURL *url = urls.firstObject; __weak typeof(self) weak = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
         @autoreleasepool {
             NSError *error; NSDictionary *item = [PGTGIFStore importURL:url error:&error];
             dispatch_async(dispatch_get_main_queue(), ^{
-                typeof(self) self = weak;
-                if (!self) { if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL]; return; }
-                self.importing = NO; self.addGIFButton.enabled = YES; [self.addGIFButton setTitle:PGTText(@"添加",@"Add") forState:UIControlStateNormal];
-                if (!item) { PGTError(self,error ?: [NSError errorWithDomain:PGTDomain code:6 userInfo:@{NSLocalizedDescriptionKey:@"GIF import failed."}]); return; }
-                NSMutableArray *items = [[PGTPreferences value:@"GIFItems"] mutableCopy];
-                if (items.count >= 50) { [PGTGIFStore deleteID:item[@"id"] error:NULL]; return; }
-                [items addObject:item];
-                NSError *saveError;
-                if (![PGTPreferences patch:@{@"GIFItems":items,@"GIFSelected":[item[@"id"] stringByAppendingString:@".gif"],@"Style":@"gif"} error:&saveError]) {
-                    BOOL confirmed = [saveError.userInfo[PGTRollbackConfirmedKey] boolValue];
-                    NSError *cleanupError; BOOL cleaned = confirmed && [PGTGIFStore deleteID:item[@"id"] error:&cleanupError];
-                    NSString *message = cleaned ? PGTText(@"导入未保存，已确认恢复原偏好并清理本次新文件。原有素材未修改。",@"Import was not saved. Original preferences were restored and the new file was cleaned up; existing media is unchanged.") : PGTText(@"导入未能确认保存，已保护保留新素材字节。请点“恢复未入库素材”重试；保留文件计入50项物理上限，不会无限累积。",@"Import could not be confirmed. New media bytes were protected. Use Recover unlisted media to retry. Retained files count toward the physical 50-entry limit.");
-                    NSMutableDictionary *info = [@{NSLocalizedDescriptionKey:message,NSUnderlyingErrorKey:saveError,PGTRollbackConfirmedKey:@(confirmed)} mutableCopy];
-                    if (cleanupError) info[@"PGTCleanupError"] = cleanupError;
-                    [self refresh]; PGTError(self,[NSError errorWithDomain:PGTDomain code:12 userInfo:info]); return;
-                }
-                [self refresh];
+                typeof(self) self = weak; if (self) [self finishImport:item error:error generation:generation];
+                else if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL];
             });
         }
     });
+}
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    if (picker != self.importPicker || !self.importing) return;
+    self.importPicker = nil; NSUInteger generation = self.importGeneration;
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    if (!results.count) { self.importGeneration++; [self setImportBusy:NO]; return; }
+    NSItemProvider *provider = results.firstObject.itemProvider;
+    NSString *type = [provider hasItemConformingToTypeIdentifier:UTTypeGIF.identifier] ? UTTypeGIF.identifier : nil;
+    if (!type) for (NSString *candidate in provider.registeredTypeIdentifiers) {
+        UTType *uti = [UTType typeWithIdentifier:candidate];
+        if (uti && [uti conformsToType:UTTypeImage]) { type = candidate; break; }
+    }
+    if (!type) { [self finishImport:nil error:[NSError errorWithDomain:PGTDomain code:15 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"照片未提供可读取的原图。",@"The photo provider did not offer an image file.")}] generation:generation]; return; }
+    __weak typeof(self) weak = self;
+    [provider loadFileRepresentationForTypeIdentifier:type completionHandler:^(NSURL *url, NSError *providerError) {
+        @autoreleasepool {
+            // Read/validate/copy before this callback returns: provider URLs are
+            // temporary. No UIImage conversion here, so GIF frames are preserved.
+            NSError *error = providerError;
+            if (!url && !error) error = [NSError errorWithDomain:PGTDomain code:16 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"照片提供器未返回图像文件。",@"The Photos provider returned no image file.")}];
+            NSDictionary *item = url ? [PGTGIFStore importURL:url error:&error] : nil;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                typeof(self) self = weak; if (self) [self finishImport:item error:error generation:generation];
+                else if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL];
+            });
+        }
+    }];
+}
+- (void)chooseTrailColor {
+    if (self.presentedViewController) return;
+    UIColorPickerViewController *picker = UIColorPickerViewController.new;
+    picker.delegate = self; picker.supportsAlpha = NO;
+    picker.selectedColor = PGTTrailColor([PGTPreferences value:@"TrailColor"]);
+    picker.title = PGTText(@"轨迹颜色 · 不透明度由原滑杆控制",@"Trail color · opacity uses the existing slider");
+    [self presentViewController:picker animated:YES completion:nil];
+}
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController {
+    CGFloat r=0,g=0,b=0,a=1;
+    if (![viewController.selectedColor getRed:&r green:&g blue:&b alpha:&a] || !isfinite(r) || !isfinite(g) || !isfinite(b)) return;
+    NSString *hex = [NSString stringWithFormat:@"#%02X%02X%02X",(unsigned)lround(MAX(0,MIN(1,r))*255),(unsigned)lround(MAX(0,MIN(1,g))*255),(unsigned)lround(MAX(0,MIN(1,b))*255)];
+    [self save:@{@"TrailColor":hex}];
 }
 - (void)recoverGIFs {
     if (self.importing) return;
@@ -305,7 +412,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
     NSString *filename = [PGTPreferences value:@"GIFSelected"], *identifier = filename.stringByDeletingPathExtension; NSDictionary *chosen;
     for (NSDictionary *item in [PGTPreferences value:@"GIFItems"]) if ([item[@"id"] isEqualToString:identifier]) chosen = item;
     if (!chosen) { PGTError(self,[NSError errorWithDomain:PGTDomain code:7 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"请先选中要删除的素材。",@"Select a GIF to delete first.")}]); return; }
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:PGTText(@"删除 GIF？",@"Delete GIF?") message:chosen[@"name"] preferredStyle:UIAlertControllerStyleAlert]; __weak typeof(self) weak = self;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:PGTText(@"删除素材？",@"Delete media?") message:chosen[@"name"] preferredStyle:UIAlertControllerStyleAlert]; __weak typeof(self) weak = self;
     [alert addAction:[UIAlertAction actionWithTitle:PGTText(@"删除",@"Delete") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         typeof(self) self = weak; if (!self) return; NSError *error;
         NSDictionary *before = @{@"GIFItems":[PGTPreferences value:@"GIFItems"],@"GIFSelected":[PGTPreferences value:@"GIFSelected"],@"Style":[PGTPreferences value:@"Style"]};
@@ -313,7 +420,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
         NSIndexSet *removed = [items indexesOfObjectsPassingTest:^BOOL(NSDictionary *item, NSUInteger index, BOOL *stop) { (void)index; (void)stop; return [item[@"id"] isEqualToString:identifier]; }]; [items removeObjectsAtIndexes:removed];
         NSMutableDictionary *patch = [@{@"GIFItems":items} mutableCopy];
         if ([[PGTPreferences value:@"GIFSelected"] isEqualToString:filename]) {
-            patch[@"GIFSelected"] = items.count ? [items[0][@"id"] stringByAppendingString:@".gif"] : @"";
+            patch[@"GIFSelected"] = items.count ? ([PGTGIFStore filenameForID:items[0][@"id"]] ?: @"") : @"";
             if (!items.count && [[PGTPreferences value:@"Style"] isEqualToString:@"gif"]) patch[@"Style"] = @"focus";
         }
         // Do not unlink a single byte until the index/selection commit succeeded.

@@ -7,6 +7,6 @@
     <key>detail</key><string>PGTPrefsController</string>
     <key>isController</key><true/>
     <key>label</key><string>鹏の触摸轨迹</string>
-    <key>icon</key><string>assets/icons/settings-icon.png</string>
+    <key>icon</key><string>settings-icon.png</string>
   </dict>
 </dict></plist>

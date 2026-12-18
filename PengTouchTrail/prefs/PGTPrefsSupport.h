@@ -9,6 +9,7 @@ FOUNDATION_EXPORT NSString * const PGTRollbackConfirmedKey;
 FOUNDATION_EXPORT NSString *PGTText(NSString *zh, NSString *en);
 FOUNDATION_EXPORT UIImage * _Nullable PGTAsset(NSString *name);
 FOUNDATION_EXPORT UIColor *PGTPurple(void);
+FOUNDATION_EXPORT UIColor *PGTTrailColor(NSString *name);
 
 @interface PGTPreferences : NSObject
 + (NSDictionary<NSString *, id> *)defaults;
@@ -27,6 +28,7 @@ FOUNDATION_EXPORT UIColor *PGTPurple(void);
 + (nullable UIImage *)thumbnailForID:(NSString *)identifier;
 + (nullable UIImage *)previewForID:(NSString *)identifier speed:(CGFloat)speed;
 + (BOOL)containsID:(NSString *)identifier;
++ (nullable NSString *)filenameForID:(NSString *)identifier;
 // Fixed-directory, no-follow, fully validated candidates; never deletes unknown files.
 + (nullable NSArray<NSDictionary *> *)recoverableItems:(NSError **)error;
 @end

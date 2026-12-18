@@ -109,7 +109,11 @@ def check(path,scheme):
             for base in (assetbase,prefsbase):
                 require(files.get(base+rel)==src.read_bytes(),'missing or altered resource '+base+rel)
                 verified_resources.append(base+rel)
-    require(files.get(prefsbase+'icon.png')==(root/'assets/icons/icon.png').read_bytes(),'PreferenceLoader flattened icon missing/altered')
+    require(entry.get('icon')=='settings-icon.png','oversized or wrong PreferenceLoader icon route')
+    for scale,extent in (('',29),('@2x',58),('@3x',87)):
+        name='settings-icon'+scale+'.png'; raw=files.get(prefsbase+name,b'')
+        require(raw==(root/'assets/icons'/name).read_bytes(),'standard Settings icon missing/altered '+name)
+        require(raw[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',raw,16)==(extent,extent),'wrong Settings icon dimensions '+name)
     licensepath=prefix+'usr/share/doc/com.pgg.touchtrail/Touch-Viz-MIT.txt'
     require(files.get(licensepath)==(root/'licenses/Touch-Viz-MIT.txt').read_bytes(),'missing or altered upstream license')
     require(all(x.startswith(prefix) for x in files),'unprefixed rootless payload')

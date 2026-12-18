@@ -16,13 +16,13 @@ def wiring(runtime,overlay):
         event=method(runtime[runtime.index('@implementation PGTRuntime'):],'consumeEvent')
     if '[self scheduleGIFForTouchDemand];' not in event: raise ValueError('GIF scheduler disconnected')
     if event.index('canvas consumeEvent:')>event.index('[self scheduleGIFForTouchDemand]'): raise ValueError('decode before accepted touch')
-    if '_sourceWindow = source' not in event or '[self synchronizeSourceGeometry]' not in event: raise ValueError('missing source geometry event wiring')
+    if '_sourceScreen = source.screen' not in event or '[self synchronizeSourceGeometry]' not in event: raise ValueError('missing target geometry event wiring')
     prepare=method(runtime,'prepareWindowForSource')
     if '[self synchronizeSourceGeometry]' not in prepare or '[self permitted]' not in prepare:raise ValueError('missing frame permission geometry')
     if '#import "PGTGeometry.h"' not in overlay:raise ValueError('missing geometry type include')
     for name in ('consumeEvent','displayTick','drawRect'):
         if '[self synchronizeGeometry]' not in method(overlay[overlay.index('@implementation PGTCanvasView'):],name):raise ValueError('missing canvas epoch '+name)
-    if 'assets/styles/' in overlay:raise ValueError('stale installed resource lookup')
+    if 'pathForResource:style ofType:@"png" inDirectory:@"styles"' not in overlay:raise ValueError('stale installed resource lookup')
     if runtime.count('[self scheduleGIFForTouchDemand];')!=1:raise ValueError('non-event decode scheduler path')
     return True
 
@@ -38,7 +38,7 @@ class NativeContracts(unittest.TestCase):
     def test_missing_geometry_header_is_rejected(self):
         with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('#import "PGTGeometry.h"',''))
     def test_stale_resource_lookup_is_rejected(self):
-        with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('@"styles/"','@"assets/styles/"'))
+        with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('inDirectory:@"styles"','inDirectory:@"wrong-styles"'))
     def test_background_only_decode(self):
         m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasActiveTouches',m)
     def test_memory_release_and_backoff(self):

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Compile/run production C helpers at O0/O2 + source wiring/negative checks.
+No UIKit, ImageIO, photo provider, capture or device execution is claimed.
+"""
+from pathlib import Path
+import subprocess,tempfile,unittest,shutil,importlib.util
+R=Path(__file__).resolve().parents[1]
+class MediaContinuityTests(unittest.TestCase):
+    def test_production_helpers_O0_O2(self):
+        compiler=shutil.which('cc') or shutil.which('clang')
+        self.assertIsNotNone(compiler)
+        code=r'''
+#include "shared/PGTMediaRules.h"
+#include "runtime/PGTContinuityRules.h"
+#include <stdio.h>
+#define CHECK(x) do {if (!(x)) {fprintf(stderr,"failed line %d\n",__LINE__);return 1;}} while(0)
+int main(void) {
+ uint32_t rgb=0;
+ CHECK(PGTHexColorRGB("#aB09Ff",&rgb) && rgb==0xab09ff);
+ CHECK(PGTHexColorRGB("#000000",&rgb) && rgb==0);
+ CHECK(PGTHexColorRGB("#FFFFFF",&rgb) && rgb==0xffffff);
+ const char *bad[]={"#FF00GG","#12345","#1234567","123456","#123456\n","#１２３","",NULL};
+ for (unsigned i=0;i<sizeof bad/sizeof *bad;i++) CHECK(!PGTHexColorRGB(bad[i],&rgb));
+ CHECK(PGTMediaNameValid("12345678-9abc-def0-1234-56789ABCdef0.gif"));
+ CHECK(PGTMediaNameValid("12345678-9abc-def0-1234-56789ABCdef0.png"));
+ const char *paths[]={"12345678-9abc-def0-1234-56789ABCdef0.jpg","12345678-9abc-def0-1234-56789ABCdef0.GIF","../12345678-9abc-def0-1234-56789ABCdef0.gif","12345678/9abc-def0-1234-56789ABCdef0.gif","12345678-9abc-def0-1234-56789ABCdefg.gif",NULL};
+ for (unsigned i=0;i<sizeof paths/sizeof *paths;i++) CHECK(!PGTMediaNameValid(paths[i]));
+ CHECK(PGTMaterialExtentValid(512,512,1,false));
+ CHECK(!PGTMaterialExtentValid(512,512,2,false));
+ CHECK(PGTMaterialExtentValid(100,100,120,true));
+ CHECK(!PGTMaterialExtentValid(100,100,121,true));
+ CHECK(!PGTMaterialExtentValid(512,512,120,true));
+ CHECK(!PGTMaterialExtentValid(513,100,1,false));
+ CHECK(!PGTMaterialExtentValid(UINT64_MAX,UINT64_MAX,UINT64_MAX,true));
+ CHECK(!PGTMaterialExtentValid(0,20,1,false));
+ for(int before=0;before<2;before++) for(int after=0;after<2;after++) for(int same=0;same<2;same++) CHECK(PGTKeepAppearanceTouches(before,after,same)==(before&&after&&same));
+ CHECK(PGTDuplicateTouch(1,0,1,0));
+ CHECK(!PGTDuplicateTouch(1,0,1,1));
+ CHECK(!PGTDuplicateTouch(1,0,2,0));
+ puts("production media/color/continuity helper checks passed");return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as d:
+            src=Path(d)/'test.c';src.write_text(code)
+            for opt in ('-O0','-O2'):
+                out=Path(d)/('test'+opt)
+                subprocess.run([compiler,opt,'-Wall','-Wextra','-Werror','-I'+str(R),str(src),'-o',str(out)],check=True,capture_output=True)
+                p=subprocess.run([str(out)],check=True,capture_output=True,text=True)
+                self.assertIn('helper checks passed',p.stdout)
+    def test_nilless_source_scene_not_required(self):
+        rt=(R/'runtime/PGTRuntime.m').read_text()
+        self.assertNotIn('PGTGeometryCapture(_sourceWindow',rt)
+        self.assertIn('PGTGeometryCapture(_window.canvas, &current)',rt)
+        self.assertLess(rt.index('_sourceScreen = source.screen'),rt.index('if (![self prepareWindowForSource:source])'))
+    def test_privacy_gates_not_bypassed(self):
+        rt=(R/'runtime/PGTRuntime.m').read_text()
+        for text in ('!lockKnown || locked','OnlyCaptured','!foreground || [blacklist containsObject:foreground]','[self permitted]'):
+            self.assertIn(text,rt)
+        self.assertIn('if (phase != UITouchPhaseBegan) continue',(R/'runtime/PGTOverlay.m').read_text())
+    def test_photos_original_file_and_no_full_library_permission(self):
+        ui=(R/'prefs/PGTPrefsController.m').read_text()
+        for text in ('PHPickerViewController','PHPickerConfigurationAssetRepresentationModeCurrent','UTTypeGIF.identifier','loadFileRepresentationForTypeIdentifier','[PGTGIFStore importURL:url error:&error]','generation != self.importGeneration'):
+            self.assertIn(text,ui)
+        self.assertNotIn('loadObjectOfClass:UIImage',ui)
+        self.assertNotIn('PHPhotoLibrary requestAuthorization',ui)
+    def test_photo_provider_temporary_url_is_consumed_before_callback_returns(self):
+        ui=(R/'prefs/PGTPrefsController.m').read_text()
+        start=ui.index('- (void)picker:(PHPickerViewController *)picker didFinishPicking:')
+        end=ui.index(chr(10)+'- (void)chooseTrailColor',start)
+        provider=ui[start:end]
+        load=provider.index('loadFileRepresentationForTypeIdentifier:')
+        consume=provider.index('[PGTGIFStore importURL:url error:&error]',load)
+        publish=provider.index('dispatch_async(dispatch_get_main_queue()',consume)
+        callback_end=provider.index('    }];',load)
+        self.assertLess(load,consume);self.assertLess(consume,publish);self.assertLess(publish,callback_end)
+    def test_capture_gate_precedes_render_and_animation_publication(self):
+        ov=(R/'runtime/PGTOverlay.m').read_text();draw=ov[ov.index('- (void)drawRect:'):]
+        self.assertLess(draw.index('!self.permissionCheck()'),draw.index('image drawInRect:'))
+        rt=(R/'runtime/PGTRuntime.m').read_text();schedule=rt[rt.index('- (void)scheduleGIFForTouchDemand'):rt.index('- (UIWindowScene *)sceneForSource:')]
+        self.assertLess(schedule.index('if (![self permitted])'),schedule.index('publishAnimation:animation'))
+    def test_managed_file_limits_and_no_extension_trust(self):
+        s=(R/'prefs/PGTPrefsSupport.m').read_text()
+        for text in ('PGTNormalizeImport','CGImageSourceGetType','width * height <= 50000000','kCGImageSourceCreateThumbnailWithTransform','kCGImageSourceThumbnailMaxPixelSize:@512','PGTResolveName','O_NOFOLLOW','physical.count >= 50'):
+            self.assertIn(text,s)
+        rt=(R/'runtime/PGTGIF.m').read_text()
+        for text in ('PGTMaterialExtentValid(width, height, count, gif)','memcmp(bytes, pngMagic, 8)','CFSTR("public.png")','before.st_nlink != 1'):
+            self.assertIn(text,rt)
+    def test_four_builtin_styles_and_explicit_bundle_lookup(self):
+        ov=(R/'runtime/PGTOverlay.m').read_text()
+        self.assertIn('pathForResource:style ofType:@"png" inDirectory:@"styles"',ov)
+        for name in ('focus','jellyfish','tiger','starlight'):
+            self.assertTrue((R/'assets/styles'/f'{name}.png').is_file())
+    def test_custom_color_picker_shared_validation(self):
+        ui=(R/'prefs/PGTPrefsController.m').read_text()
+        self.assertIn('picker.supportsAlpha = NO',ui);self.assertIn('minimum:0 maximum:1',ui)
+        for file in ('shared/PGTConfig.m','prefs/PGTPrefsSupport.m','runtime/PGTOverlay.m'):
+            self.assertIn('PGTHexColorRGB',(R/file).read_text())
+        self.assertIn('@"Opacity":@[@0.0,@1]',(R/'shared/PGTConfig.m').read_text())
+if __name__=='__main__':unittest.main(verbosity=2)

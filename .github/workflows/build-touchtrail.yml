@@ -28,6 +28,8 @@ jobs:
           python3 -O scripts/test-package-resources.py
           python3 scripts/test-native-contracts.py
           python3 -O scripts/test-native-contracts.py
+          python3 scripts/test-media-continuity.py
+          python3 -O scripts/test-media-continuity.py
       - name: Preview JavaScript syntax
         working-directory: PengTouchTrail
         run: |

@@ -1,5 +1,6 @@
 // 鹏の触摸轨迹 — Pgg. MIT; see runtime/LICENSE.Touch-Viz.
 #import "PGTConfig.h"
+#import "PGTMediaRules.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <math.h>
 
@@ -20,10 +21,7 @@ BOOL PGTValidBundleIdentifier(id value) {
     return YES;
 }
 BOOL PGTValidGIFFilename(id value) {
-    if (![value isKindOfClass:NSString.class] || [value length] != 40 || ![value hasSuffix:@".gif"]) return NO;
-    NSString *stem = [value substringToIndex:36];
-    NSUUID *uuid = [[NSUUID alloc] initWithUUIDString:stem];
-    return uuid && [uuid.UUIDString isEqualToString:stem.uppercaseString];
+    return [value isKindOfClass:NSString.class] && [value length] == 40 && PGTMediaNameValid([value UTF8String]);
 }
 
 @implementation PGTConfig
@@ -46,7 +44,7 @@ BOOL PGTValidGIFFilename(id value) {
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
     }
     NSDictionary *ranges = @{@"GIFSize":@[@16,@100], @"GIFSpeed":@[@.25,@3],
-                             @"TrailDuration":@[@.05,@2], @"LineWidth":@[@.5,@12], @"Opacity":@[@.1,@1]};
+                             @"TrailDuration":@[@.05,@2], @"LineWidth":@[@.5,@12], @"Opacity":@[@0.0,@1]};
     NSArray *range = ranges[key];
     if (range) {
         if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
@@ -56,6 +54,7 @@ BOOL PGTValidGIFFilename(id value) {
     NSDictionary *enums = @{@"Language":@[@"auto",@"zh",@"en"], @"Style":@[@"focus",@"jellyfish",@"tiger",@"starlight",@"gif"],
                             @"Position":@[@"above",@"center"],
                             @"TrailColor":@[@"theme",@"blue",@"orange",@"purple",@"teal",@"pink",@"slate"]};
+    if ([key isEqualToString:@"TrailColor"] && [value isKindOfClass:NSString.class] && PGTHexColorRGB([value UTF8String], NULL)) return YES;
     if (enums[key]) return [value isKindOfClass:NSString.class] && [enums[key] containsObject:value];
     if ([key isEqualToString:@"GIFSelected"]) return [value isKindOfClass:NSString.class] && (![value length] || PGTValidGIFFilename(value));
     if ([key isEqualToString:@"Blacklist"]) {

@@ -14,6 +14,8 @@ for path in sorted(r.rglob('*.plist')):
 require(plistlib.loads((r/'PggTouchTrail.plist').read_bytes())=={'Filter':{'Bundles':['com.apple.springboard']}},'SpringBoard-only injection filter')
 entry=plistlib.loads((r/'layout/Library/PreferenceLoader/Preferences/PggTouchTrail.plist').read_bytes())['entry']
 require(entry['detail']=='PGTPrefsController','settings principal route')
+example=plistlib.loads((r/'prefs/PreferenceLoader.example.plist').read_bytes())['entry']
+require(example.get('icon')=='settings-icon.png','PreferenceLoader example standard icon route')
 info=plistlib.loads((r/'prefs/Info.plist').read_bytes())
 require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecutable']=='PggTouchTrailPrefs','settings class/executable')
 cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
@@ -24,6 +26,13 @@ for name in ('prefs','cc'):
     require('PRIVATE_FRAMEWORKS =' in makefile,'private framework link '+name)
 workflow=(r.parent/'.github/workflows/build-touchtrail.yml').read_text()
 require('brew install dpkg ldid xz' in workflow and 'make clean package' in workflow and 'normalize-deb-ownership.sh' in workflow,'normalized Debian package owner build')
+require(entry.get('icon')=='settings-icon.png','PreferenceLoader standard icon route')
+for scale,extent in (('',29),('@2x',58),('@3x',87)):
+    name='settings-icon'+scale+'.png'; data=(r/'assets/icons'/name).read_bytes()
+    require(data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(extent,extent),'Settings icon dimensions '+name)
+for source,needle in ((r/'prefs/PGTPrefsController.m','loadFileRepresentationForTypeIdentifier'),(r/'prefs/PGTPrefsController.m','UIColorPickerViewController'),(r/'prefs/PGTPrefsSupport.m','PGTNormalizeImport'),(r/'runtime/PGTOverlay.m','pathForResource:style ofType:@"png" inDirectory:@"styles"'),(r/'runtime/PGTRuntime.m','PGTGeometryCapture(_window.canvas, &current)')):
+    require(needle in source.read_text(),'feature wiring '+needle)
+require('PGTMaterialExtentValid' in (r/'shared/PGTMediaRules.h').read_text(),'shared media bounds')
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
     data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
     if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')

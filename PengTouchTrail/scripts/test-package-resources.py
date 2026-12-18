@@ -26,8 +26,10 @@ def ar(files):
 def fixture(scheme='rootless'):
     prefix='var/jb/' if scheme=='rootless' else '';p={};payload=fat()
     for name in ('Library/MobileSubstrate/DynamicLibraries/PggTouchTrail.dylib','Library/PreferenceBundles/PggTouchTrailPrefs.bundle/PggTouchTrailPrefs','Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/PggTouchTrailCC'):p[prefix+name]=payload
-    mapping={'PggTouchTrail.plist':'Library/MobileSubstrate/DynamicLibraries/PggTouchTrail.plist','layout/Library/PreferenceLoader/Preferences/PggTouchTrail.plist':'Library/PreferenceLoader/Preferences/PggTouchTrail.plist','prefs/Info.plist':'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/Info.plist','cc/Info.plist':'Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/Info.plist','resources/RuntimeBundle-Info.plist':'Library/Application Support/PggTouchTrail.bundle/Info.plist','licenses/Touch-Viz-MIT.txt':'usr/share/doc/com.pgg.touchtrail/Touch-Viz-MIT.txt','assets/icons/icon.png':'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/icon.png'}
+    mapping={'PggTouchTrail.plist':'Library/MobileSubstrate/DynamicLibraries/PggTouchTrail.plist','layout/Library/PreferenceLoader/Preferences/PggTouchTrail.plist':'Library/PreferenceLoader/Preferences/PggTouchTrail.plist','prefs/Info.plist':'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/Info.plist','cc/Info.plist':'Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/Info.plist','resources/RuntimeBundle-Info.plist':'Library/Application Support/PggTouchTrail.bundle/Info.plist','licenses/Touch-Viz-MIT.txt':'usr/share/doc/com.pgg.touchtrail/Touch-Viz-MIT.txt'}
     for src,dest in mapping.items():p[prefix+dest]=(r/src).read_bytes()
+    for scale in ('','@2x','@3x'):
+        name='settings-icon'+scale+'.png';p[prefix+'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/'+name]=(r/'assets/icons'/name).read_bytes()
     for folder in ('styles','icons','gif'):
         for src in (r/'assets'/folder).iterdir():
             if src.is_file():
@@ -40,6 +42,15 @@ class ResourceArchiveChecks(unittest.TestCase):
         data=ar({'debian-binary':b'2.0\n','control.tar.gz':archive({'control':control}),'data.tar.gz':archive(payload)})
         with tempfile.TemporaryDirectory() as d:
             path=pathlib.Path(d)/'synthetic.deb';path.write_bytes(data);return c.check(path,scheme)
+    def test_oversized_settings_icon_route(self):
+        p,ctl=fixture();key='var/jb/Library/PreferenceLoader/Preferences/PggTouchTrail.plist';info=plistlib.loads(p[key]);info['entry']['icon']='icon.png';p[key]=plistlib.dumps(info)
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_missing_retina_settings_icon(self):
+        p,ctl=fixture();p.pop('var/jb/Library/PreferenceBundles/PggTouchTrailPrefs.bundle/settings-icon@3x.png')
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_oversized_flattened_settings_icon(self):
+        p,ctl=fixture();p['var/jb/Library/PreferenceBundles/PggTouchTrailPrefs.bundle/settings-icon.png']=(r/'assets/icons/icon.png').read_bytes()
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
     def test_rootless_fixture_structure(self):self.assertEqual(self.runfixture(*fixture())['status'],'passed')
     def test_roothide_fixture_structure(self):self.assertEqual(self.runfixture(*fixture('roothide'),scheme='roothide')['status'],'passed')
     def test_missing_style(self):

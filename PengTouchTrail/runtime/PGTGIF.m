@@ -1,6 +1,7 @@
 // 鹏の触摸轨迹 — Pgg. MIT; see LICENSE.Touch-Viz.
 #import "PGTGIF.h"
 #import "../shared/PGTConfig.h"
+#import "../shared/PGTMediaRules.h"
 #import <ImageIO/ImageIO.h>
 #import <sys/stat.h>
 #import <fcntl.h>
@@ -70,15 +71,19 @@ static NSTimeInterval PGTFrameDelay(NSDictionary *properties) {
     NSData *data = PGTReadManagedGIF(filename);
     if (!data || data.length < 14) return nil;
     const uint8_t *bytes = data.bytes;
-    if (memcmp(bytes, "GIF87a", 6) && memcmp(bytes, "GIF89a", 6)) return nil;
-    size_t width = bytes[6] | ((size_t)bytes[7] << 8);
-    size_t height = bytes[8] | ((size_t)bytes[9] << 8);
+    BOOL gif = !memcmp(bytes, "GIF87a", 6) || !memcmp(bytes, "GIF89a", 6);
+    const uint8_t pngMagic[8] = {137,80,78,71,13,10,26,10};
+    BOOL png = data.length >= 24 && !memcmp(bytes, pngMagic, 8) && !memcmp(bytes + 12, "IHDR", 4);
+    if ((!gif && !png) || (gif && ![filename hasSuffix:@".gif"]) || (png && ![filename hasSuffix:@".png"])) return nil;
+    size_t width = gif ? (bytes[6] | ((size_t)bytes[7] << 8)) : (((size_t)bytes[16] << 24) | ((size_t)bytes[17] << 16) | ((size_t)bytes[18] << 8) | bytes[19]);
+    size_t height = gif ? (bytes[8] | ((size_t)bytes[9] << 8)) : (((size_t)bytes[20] << 24) | ((size_t)bytes[21] << 16) | ((size_t)bytes[22] << 8) | bytes[23]);
     if (!width || !height || width > 512 || height > 512) return nil;
     NSDictionary *noCache = @{(__bridge NSString *)kCGImageSourceShouldCache:@NO};
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, (__bridge CFDictionaryRef)noCache);
     if (!source) return nil;
     size_t count = CGImageSourceGetCount(source);
-    BOOL valid = CGImageSourceGetType(source) && CFEqual(CGImageSourceGetType(source), CFSTR("com.compuserve.gif")) && CGImageSourceGetStatus(source) == kCGImageStatusComplete && count > 0 && count <= 120 && (uint64_t)width * height * count <= PGTGIFPixelLimit;
+    CFStringRef expectedType = gif ? CFSTR("com.compuserve.gif") : CFSTR("public.png");
+    BOOL valid = CGImageSourceGetType(source) && CFEqual(CGImageSourceGetType(source), expectedType) && CGImageSourceGetStatus(source) == kCGImageStatusComplete && PGTMaterialExtentValid(width, height, count, gif) && (uint64_t)width * height * count <= PGTGIFPixelLimit;
     NSMutableArray<UIImage *> *frames = [NSMutableArray array];
     NSMutableArray<NSNumber *> *ends = [NSMutableArray array];
     NSTimeInterval total = 0;

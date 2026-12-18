@@ -9,6 +9,7 @@
 #import <errno.h>
 #import <math.h>
 #import <dirent.h>
+#import "../shared/PGTMediaRules.h"
 
 NSString * const PGTRollbackConfirmedKey = @"PGTRollbackConfirmed";
 
@@ -20,6 +21,12 @@ static BOOL PGTFail(NSError **error, NSString *message) {
     return NO;
 }
 UIColor *PGTPurple(void) { return [UIColor colorWithRed:.48 green:.34 blue:.91 alpha:1]; }
+UIColor *PGTTrailColor(NSString *name) {
+    uint32_t rgb = 0;
+    if (PGTHexColorRGB(name.UTF8String, &rgb)) return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0 green:((rgb >> 8) & 255) / 255.0 blue:(rgb & 255) / 255.0 alpha:1];
+    NSDictionary *colors = @{@"theme":PGTPurple(), @"blue":UIColor.systemBlueColor, @"orange":UIColor.systemOrangeColor, @"purple":UIColor.systemPurpleColor, @"teal":UIColor.systemTealColor, @"pink":UIColor.systemPinkColor, @"slate":[UIColor colorWithRed:.49 green:.56 blue:.66 alpha:1]};
+    return colors[name] ?: PGTPurple();
+}
 static NSArray<NSString *> *PGTStyleKeys(void) {
     return @[@"Style",@"GIFSelected",@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity"];
 }
@@ -45,15 +52,16 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
     if (![self defaults][key] || !value) return NO;
     if ([@[@"Enabled",@"OnlyCaptured",@"Paused",@"GestureCaptions",@"Multicolor"] containsObject:key])
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
-    NSDictionary *ranges = @{@"GIFSize":@[@16,@100],@"GIFSpeed":@[@.25,@3],@"TrailDuration":@[@.05,@2],@"LineWidth":@[@.5,@12],@"Opacity":@[@.1,@1]};
+    NSDictionary *ranges = @{@"GIFSize":@[@16,@100],@"GIFSpeed":@[@.25,@3],@"TrailDuration":@[@.05,@2],@"LineWidth":@[@.5,@12],@"Opacity":@[@0.0,@1]};
     if (ranges[key]) {
         if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
         double n = [value doubleValue]; NSArray *r = ranges[key];
         return isfinite(n) && n >= [r[0] doubleValue] && n <= [r[1] doubleValue];
     }
     NSDictionary *enums = @{@"Language":@[@"auto",@"zh",@"en"],@"Style":@[@"focus",@"jellyfish",@"tiger",@"starlight",@"gif"],@"Position":@[@"above",@"center"],@"TrailColor":@[@"theme",@"blue",@"orange",@"purple",@"teal",@"pink",@"slate"]};
+    if ([key isEqualToString:@"TrailColor"] && [value isKindOfClass:NSString.class] && PGTHexColorRGB([value UTF8String], NULL)) return YES;
     if (enums[key]) return [value isKindOfClass:NSString.class] && [enums[key] containsObject:value];
-    if ([key isEqualToString:@"GIFSelected"]) return [value isKindOfClass:NSString.class] && ([value length] == 0 || ([value hasSuffix:@".gif"] && [self validUUID:[value stringByDeletingPathExtension]]));
+    if ([key isEqualToString:@"GIFSelected"]) return [value isKindOfClass:NSString.class] && ([value length] == 0 || ([value length] == 40 && PGTMediaNameValid([value UTF8String])));
     if ([key isEqualToString:@"Blacklist"]) {
         if (![value isKindOfClass:NSArray.class] || [value count] > 300) return NO;
         NSMutableSet *seen = NSMutableSet.new;
@@ -163,7 +171,7 @@ static int PGTMediaFD(BOOL create, NSError **error) {
     return parent;
 }
 static NSArray<NSString *> *PGTManagedNames(int directory, NSError **error) {
-    // Count every UUID.gif entry (even unsafe entries) conservatively for quota.
+    // Count every UUID.gif / UUID.png entry (even unsafe entries) conservatively for quota.
     // Enumeration itself follows no file links and never removes anything.
     int copy = dup(directory); DIR *stream = copy < 0 ? NULL : fdopendir(copy);
     if (!stream) { if (copy >= 0) close(copy); PGTFail(error, @"Cannot enumerate managed GIF files."); return nil; }
@@ -172,7 +180,7 @@ static NSArray<NSString *> *PGTManagedNames(int directory, NSError **error) {
         errno = 0; entry = readdir(stream);
         if (!entry) { failed = errno != 0; break; }
         NSString *name = [NSString stringWithUTF8String:entry->d_name];
-        if ([name hasSuffix:@".gif"] && [PGTPreferences validUUID:name.stringByDeletingPathExtension]) {
+        if (name.length == 40 && PGTMediaNameValid(name.UTF8String) && [PGTPreferences validUUID:name.stringByDeletingPathExtension]) {
             [names addObject:name];
             if (names.count > 50) break; // reject legacy over-quota stores without unbounded allocation
         }
@@ -183,12 +191,12 @@ static NSArray<NSString *> *PGTManagedNames(int directory, NSError **error) {
 }
 static NSData *PGTReadFD(int fd, NSError **error) {
     struct stat st;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || (uint64_t)st.st_size > PGTGIFByteLimit) { PGTFail(error, @"GIF must be a regular file of at most 8 MiB."); return nil; }
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || (uint64_t)st.st_size > PGTGIFByteLimit) { PGTFail(error, @"Media must be a regular file of at most 8 MiB."); return nil; }
     NSMutableData *data = [NSMutableData dataWithCapacity:(NSUInteger)st.st_size];
     uint8_t buffer[16384]; ssize_t size;
     while ((size = read(fd, buffer, sizeof(buffer))) != 0) {
         if (size < 0) { if (errno == EINTR) continue; PGTFail(error, @"Cannot read GIF."); return nil; }
-        if (data.length + (NSUInteger)size > PGTGIFByteLimit) { PGTFail(error, @"GIF exceeds 8 MiB."); return nil; }
+        if (data.length + (NSUInteger)size > PGTGIFByteLimit) { PGTFail(error, @"Media exceeds 8 MiB."); return nil; }
         [data appendBytes:buffer length:(NSUInteger)size];
     }
     return data;
@@ -197,13 +205,17 @@ static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **er
 static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **error) {
     if (data.length < 14 || data.length > PGTGIFByteLimit) { PGTFail(error, @"Invalid GIF size."); return NULL; }
     const uint8_t *bytes = data.bytes;
-    if (memcmp(bytes, "GIF87a", 6) && memcmp(bytes, "GIF89a", 6)) { PGTFail(error, @"The selected file is not a GIF."); return NULL; }
-    NSUInteger w = bytes[6] | ((NSUInteger)bytes[7] << 8), h = bytes[8] | ((NSUInteger)bytes[9] << 8);
-    if (!w || !h || w > 512 || h > 512) { PGTFail(error, @"GIF canvas must be 1–512 on each axis."); return NULL; }
+    BOOL gif = !memcmp(bytes, "GIF87a", 6) || !memcmp(bytes, "GIF89a", 6);
+    const uint8_t magic[8] = {137,80,78,71,13,10,26,10};
+    BOOL png = data.length >= 24 && !memcmp(bytes, magic, 8) && !memcmp(bytes + 12, "IHDR", 4);
+    if (!gif && !png) { PGTFail(error, @"Only validated GIF or normalized PNG is accepted in the managed store."); return NULL; }
+    NSUInteger w = gif ? (bytes[6] | ((NSUInteger)bytes[7] << 8)) : (((NSUInteger)bytes[16] << 24) | ((NSUInteger)bytes[17] << 16) | ((NSUInteger)bytes[18] << 8) | bytes[19]);
+    NSUInteger h = gif ? (bytes[8] | ((NSUInteger)bytes[9] << 8)) : (((NSUInteger)bytes[20] << 24) | ((NSUInteger)bytes[21] << 16) | ((NSUInteger)bytes[22] << 8) | bytes[23]);
+    if (!w || !h || w > 512 || h > 512) { PGTFail(error, @"Managed canvas must be 1–512 on each axis."); return NULL; }
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceShouldCache:@NO});
     size_t count = source ? CGImageSourceGetCount(source) : 0;
-    if (!source || !CGImageSourceGetType(source) || !CFEqual(CGImageSourceGetType(source), CFSTR("com.compuserve.gif")) || CGImageSourceGetStatus(source) != kCGImageStatusComplete || count == 0 || count > 120 || (uint64_t)w * h * count > 12000000) {
-        if (source) CFRelease(source); PGTFail(error, @"Incomplete GIF, over 120 frames, or over 12M decoded canvas-pixels."); return NULL;
+    if (!source || !CGImageSourceGetType(source) || !CFEqual(CGImageSourceGetType(source), gif ? CFSTR("com.compuserve.gif") : CFSTR("public.png")) || CGImageSourceGetStatus(source) != kCGImageStatusComplete || !PGTMaterialExtentValid(w, h, count, gif)) {
+        if (source) CFRelease(source); PGTFail(error, @"Incomplete or oversized media, or over 12M decoded canvas-pixels."); return NULL;
     }
     for (size_t i = 0; i < count; i++) {
         @autoreleasepool {
@@ -226,10 +238,59 @@ static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **er
     }
     return source;
 }
+// Decode only approved still formats, with a metadata pixel cap before any
+// materialization. Re-encode an orientation-normalized, metadata-free PNG.
+static NSData *PGTNormalizeImport(NSData *data, NSString **extension, NSError **error) {
+    if (data.length >= 6 && (!memcmp(data.bytes, "GIF87a", 6) || !memcmp(data.bytes, "GIF89a", 6))) {
+        CGImageSourceRef checked = PGTGIFSource(data, YES, error);
+        if (!checked) return nil;
+        CFRelease(checked); *extension = @"gif"; return data;
+    }
+    NSDictionary *options = @{(__bridge NSString *)kCGImageSourceShouldCache:@NO};
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, (__bridge CFDictionaryRef)options);
+    NSString *type = source ? (__bridge NSString *)CGImageSourceGetType(source) : nil;
+    NSDictionary *properties = source ? CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL)) : nil;
+    double width = [properties[(__bridge NSString *)kCGImagePropertyPixelWidth] doubleValue];
+    double height = [properties[(__bridge NSString *)kCGImagePropertyPixelHeight] doubleValue];
+    BOOL valid = source && [@[@"public.png", @"public.jpeg", @"public.heic", @"public.heif"] containsObject:type] && CGImageSourceGetCount(source) == 1 && CGImageSourceGetStatus(source) == kCGImageStatusComplete && isfinite(width) && isfinite(height) && width >= 1 && height >= 1 && width <= 50000000 && height <= 50000000 && width * height <= 50000000 && floor(width) == width && floor(height) == height;
+    CGImageRef thumb = valid ? CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES, (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES, (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@512, (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES}) : NULL;
+    if (source) CFRelease(source);
+    if (!thumb) { PGTFail(error, @"Select a complete GIF, PNG, JPEG or HEIC image (≤8 MiB, ≤50M input pixels)."); return nil; }
+    size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
+    CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = PGTMaterialExtentValid(w,h,1,false) ? CGBitmapContextCreate(NULL,w,h,8,w*4,rgb,kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big) : NULL;
+    CGColorSpaceRelease(rgb);
+    if (context) CGContextDrawImage(context,CGRectMake(0,0,w,h),thumb);
+    CGImageRef image = context ? CGBitmapContextCreateImage(context) : NULL;
+    if (context) CGContextRelease(context); CGImageRelease(thumb);
+    NSMutableData *output = NSMutableData.new;
+    CGImageDestinationRef destination = image ? CGImageDestinationCreateWithData((__bridge CFMutableDataRef)output,CFSTR("public.png"),1,NULL) : NULL;
+    if (destination) CGImageDestinationAddImage(destination,image,NULL);
+    BOOL ok = destination && CGImageDestinationFinalize(destination);
+    if (destination) CFRelease(destination); if (image) CGImageRelease(image);
+    CGImageSourceRef checked = ok ? PGTGIFSource(output,YES,error) : NULL;
+    if (!checked) { PGTFail(error,@"Image normalization failed; no managed file was created."); return nil; }
+    CFRelease(checked); *extension = @"png"; return output;
+}
+// Resolve actual extension without following links. A duplicated UUID is
+// ambiguous and is neither selected nor deleted automatically.
+static NSString *PGTResolveName(int directory, NSString *identifier) {
+    NSString *found = nil;
+    for (NSString *ext in @[@"gif",@"png"]) {
+        NSString *name = [identifier stringByAppendingPathExtension:ext]; struct stat st;
+        if (!fstatat(directory,name.UTF8String,&st,AT_SYMLINK_NOFOLLOW)) {
+            if (found || !S_ISREG(st.st_mode) || st.st_uid != getuid() || st.st_nlink != 1 || (st.st_mode & 0022)) return nil;
+            found = name;
+        } else if (errno != ENOENT) return nil;
+    }
+    return found;
+}
+
 static NSData *PGTManagedData(NSString *identifier) {
     if (![PGTPreferences validUUID:identifier]) return nil;
     int directory = PGTMediaFD(NO, NULL); if (directory < 0) return nil;
-    int fd = openat(directory, [[identifier stringByAppendingString:@".gif"] UTF8String], O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC); close(directory);
+    NSString *filename = PGTResolveName(directory,identifier);
+    int fd = filename ? openat(directory, filename.UTF8String, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) : -1; close(directory);
     if (fd < 0) return nil;
     struct stat st; NSData *data = nil;
     if (fstat(fd, &st) == 0 && st.st_uid == getuid() && st.st_nlink == 1) data = PGTReadFD(fd, NULL);
@@ -249,7 +310,7 @@ static NSData *PGTManagedData(NSString *identifier) {
     }];
     if (scoped) [url stopAccessingSecurityScopedResource];
     if (!data) { if (error) *error = readError; return nil; }
-    CGImageSourceRef source = PGTGIFSource(data, YES, error); if (!source) return nil; CFRelease(source);
+    NSString *extension; data = PGTNormalizeImport(data, &extension, error); if (!data) return nil;
     @synchronized(self) {
     int directory = PGTMediaFD(YES, error); if (directory < 0) return nil;
     NSArray *physical = PGTManagedNames(directory, error);
@@ -258,7 +319,7 @@ static NSData *PGTManagedData(NSString *identifier) {
         if (physical) PGTFail(error, @"The managed directory already has 50 GIF entries. Recover unlisted media and delete unwanted items before importing.");
         return nil;
     }
-    NSString *identifier = NSUUID.UUID.UUIDString, *filename = [identifier stringByAppendingString:@".gif"];
+    NSString *identifier = NSUUID.UUID.UUIDString, *filename = [identifier stringByAppendingPathExtension:extension];
     int fd = openat(directory, filename.UTF8String, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     BOOL created = fd >= 0, ok = created; NSUInteger offset = 0;
     while (ok && offset < data.length) {
@@ -286,6 +347,7 @@ static NSData *PGTManagedData(NSString *identifier) {
         NSMutableArray *result = NSMutableArray.new;
         for (NSString *name in names) {
             @autoreleasepool {
+                if (![PGTResolveName(directory,name.stringByDeletingPathExtension) isEqualToString:name]) continue;
                 int fd = openat(directory, name.UTF8String, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
                 if (fd < 0) continue;
                 struct stat st; NSData *data = nil;
@@ -302,11 +364,22 @@ static NSData *PGTManagedData(NSString *identifier) {
 + (BOOL)deleteID:(NSString *)identifier error:(NSError **)error {
     if (![self isSettingsHost] || ![PGTPreferences validUUID:identifier]) return PGTFail(error, @"Invalid managed GIF identifier.");
     int directory = PGTMediaFD(NO, error); if (directory < 0) return NO;
-    NSString *filename = [identifier stringByAppendingString:@".gif"]; struct stat st;
+    NSString *filename = PGTResolveName(directory,identifier); struct stat st;
+    if (!filename) {
+        BOOL missing = YES;
+        for (NSString *ext in @[@"gif",@"png"]) if (!fstatat(directory, [[identifier stringByAppendingPathExtension:ext] UTF8String], &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) missing = NO;
+        close(directory); return missing ? YES : PGTFail(error,@"Unsafe or ambiguous media UUID; no files removed.");
+    }
     int result = fstatat(directory, filename.UTF8String, &st, AT_SYMLINK_NOFOLLOW);
     BOOL missing = result < 0 && errno == ENOENT;
     BOOL ok = missing || (result == 0 && S_ISREG(st.st_mode) && st.st_uid == getuid() && st.st_nlink == 1 && unlinkat(directory, filename.UTF8String, 0) == 0);
     close(directory); return ok ? YES : PGTFail(error, @"Cannot delete this managed GIF; no external path was followed.");
+}
++ (NSString *)filenameForID:(NSString *)identifier {
+    if (![PGTPreferences validUUID:identifier]) return nil;
+    int directory = PGTMediaFD(NO,NULL); if (directory < 0) return nil;
+    NSString *name = PGTResolveName(directory,identifier); close(directory);
+    return name && [self containsID:identifier] ? name : nil;
 }
 + (BOOL)containsID:(NSString *)identifier {
     NSData *data = PGTManagedData(identifier); if (!data) return NO;
@@ -440,14 +513,13 @@ static NSData *PGTManagedData(NSString *identifier) {
     NSString *hint = ![self.configuration[@"Enabled"] boolValue] ? PGTText(@"请先启用插件",@"Enable the plugin first") : ([self.configuration[@"Paused"] boolValue] ? PGTText(@"已暂停 · 点击恢复后试画",@"Paused · resume to draw") : PGTText(@"在此滑动 · 本地简化演示",@"Draw here · simplified local demo"));
     [hint drawInRect:CGRectMake(14,12,MAX(0,self.bounds.size.width-28),40) withAttributes:@{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote],NSForegroundColorAttributeName:UIColor.secondaryLabelColor}];
     NSArray<UIColor *> *colors = @[PGTPurple(),UIColor.systemBlueColor,UIColor.systemOrangeColor,UIColor.systemPurpleColor,UIColor.systemTealColor,UIColor.systemPinkColor,[UIColor colorWithRed:.23 green:.34 blue:.4 alpha:1]];
-    NSArray *names = @[@"theme",@"blue",@"orange",@"purple",@"teal",@"pink",@"slate"];
-    NSUInteger selected = [names indexOfObject:self.configuration[@"TrailColor"]]; if (selected == NSNotFound) selected = 0;
+    UIColor *selectedColor = PGTTrailColor(self.configuration[@"TrailColor"]);
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     for (NSDictionary *contact in self.contacts.allValues) {
         NSArray *points = contact[@"points"]; if (!points.count) continue;
         CGFloat alpha = [self.configuration[@"Opacity"] doubleValue];
         if ([contact[@"ended"] boolValue]) alpha *= MAX(0,1-(now-[points.lastObject[@"time"] doubleValue])/[self.configuration[@"TrailDuration"] doubleValue]);
-        UIColor *color = colors[[self.configuration[@"Multicolor"] boolValue] ? [contact[@"color"] unsignedIntegerValue] : selected];
+        UIColor *color = [self.configuration[@"Multicolor"] boolValue] ? colors[[contact[@"color"] unsignedIntegerValue]] : selectedColor;
         CGContextSaveGState(context); CGContextSetAlpha(context, alpha); [color setStroke]; [color setFill];
         UIBezierPath *path = UIBezierPath.bezierPath; path.lineWidth = [self.configuration[@"LineWidth"] doubleValue]; path.lineCapStyle = kCGLineCapRound; path.lineJoinStyle = kCGLineJoinRound;
         for (NSUInteger i=0;i<points.count;i++) { CGPoint p = [points[i][@"point"] CGPointValue]; if (i) [path addLineToPoint:p]; else [path moveToPoint:p]; }

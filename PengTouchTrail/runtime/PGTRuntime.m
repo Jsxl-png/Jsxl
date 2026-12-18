@@ -13,6 +13,7 @@
 #import "PGTOverlay.h"
 #import "PGTGIF.h"
 #import "PGTGeometry.h"
+#import "PGTContinuityRules.h"
 #import <QuartzCore/QuartzCore.h>
 #import "../shared/PGTConfig.h"
 
@@ -124,7 +125,9 @@ static NSBundle *PGTAssetsBundle(void) {
     NSUInteger _decodeAttemptRevision;
     BOOL _gifDirty;
     CFTimeInterval _decodeNotBefore;
-    __weak UIWindow *_sourceWindow;
+    // Global gesture windows are allowed to have no UIWindowScene. Their local
+    // frame/lifetime is not the coordinate space in which our samples are stored.
+    __weak UIScreen *_sourceScreen;
     PGTGeometryEpoch _sourceGeometry;
     BOOL _sourceGeometryValid;
     int _preferencesToken;
@@ -221,17 +224,33 @@ static NSBundle *PGTAssetsBundle(void) {
     _decodeNotBefore = CACurrentMediaTime() + 2.0;
     _animation = nil;
     [_window.canvas publishAnimation:nil];
-    [self hideAndClear];
+    // Release large decoded frames, not the small accepted touch/path state.
+    // While memory recovery waits for the next real event, focus remains a safe
+    // visual fallback. Privacy loss still immediately clears everything.
+    if (![self permitted]) [self hideAndClear];
 }
 - (void)reloadConfiguration {
     NSAssert(NSThread.isMainThread, @"Configuration publication is main-thread only");
+    PGTConfig *previous = _configuration;
+    BOOL wasPermitted = [self permitted];
+    PGTGIFAnimation *previousAnimation = _animation;
+    NSString *previousSelection = previous.values[@"GIFSelected"];
     if (_decodeTask) dispatch_block_cancel(_decodeTask);
     _decodeTask = nil;
     _revision++;
     _configuration = [PGTConfig loadCurrent];
-    _gifDirty = [self selectedGIFIsValid];
-    _animation = nil; // A broken/new selection must NEVER leave the old GIF visible.
+    BOOL samePrivacy = YES;
+    for (NSString *key in @[@"Enabled", @"Paused", @"OnlyCaptured", @"Blacklist"]) {
+        if (![previous.values[key] isEqual:_configuration.values[key]]) samePrivacy = NO;
+    }
+    if (!PGTKeepAppearanceTouches(wasPermitted, [self permitted], samePrivacy)) [self hideAndClear];
+    BOOL sameMedia = [self selectedGIFIsValid] && [previous.values[@"Style"] isEqualToString:@"gif"] && [previousSelection isEqual:_configuration.values[@"GIFSelected"]];
+    _animation = sameMedia ? previousAnimation : nil;
+    _gifDirty = [self selectedGIFIsValid] && !_animation;
+    // Appearance-only edits keep already accepted fingers and a matching decoded
+    // selection. A changed/broken selection never reuses a previous item's pixels.
     [_window.canvas applyConfiguration:_configuration assetsBundle:_assets];
+    [_window.canvas publishAnimation:_animation];
     [self refreshGate];
 }
 - (BOOL)selectedGIFIsValid {
@@ -292,7 +311,7 @@ static NSBundle *PGTAssetsBundle(void) {
 }
 - (BOOL)synchronizeSourceGeometry {
     PGTGeometryEpoch current = {0};
-    BOOL valid = PGTGeometryCapture(_sourceWindow, &current);
+    BOOL valid = _sourceScreen && _sourceScreen == _window.screen && PGTGeometryCapture(_window.canvas, &current);
     BOOL changed = valid != _sourceGeometryValid || (valid && !PGTGeometryEqual(current, _sourceGeometry));
     _sourceGeometryValid = valid;
     if (valid) _sourceGeometry = current;
@@ -322,10 +341,12 @@ static NSBundle *PGTAssetsBundle(void) {
     return YES;
 }
 - (void)consumeEvent:(UIEvent *)event sourceWindow:(UIWindow *)source {
-    if (!NSThread.isMainThread || event.type != UIEventTypeTouches) return;
+    if (!NSThread.isMainThread || event.type != UIEventTypeTouches || ![source isKindOfClass:UIWindow.class]) return;
     if (![self permitted]) { [self hideAndClear]; return; }
+    // Set screen before any layout or permission callback. UIKit's global
+    // _UISystemGestureWindow need not belong to an application scene.
+    _sourceScreen = source.screen;
     if (![self prepareWindowForSource:source]) return;
-    _sourceWindow = source;
     if (![self synchronizeSourceGeometry]) { [self hideAndClear]; return; }
     _window.hidden = NO;
     [_window.canvas consumeEvent:event sourceWindow:source];
