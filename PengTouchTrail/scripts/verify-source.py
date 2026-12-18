@@ -23,7 +23,7 @@ for name in ('prefs','cc'):
     require('TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks' in makefile,'explicit private framework SDK path '+name)
     require('PRIVATE_FRAMEWORKS =' in makefile,'private framework link '+name)
 workflow=(r.parent/'.github/workflows/build-touchtrail.yml').read_text()
-require('brew install fakeroot ldid xz' in workflow and 'arch -arm64 make clean package' in workflow,'arm64 fakeroot Debian package build')
+require('brew install dpkg ldid xz' in workflow and 'make clean package' in workflow and 'normalize-deb-ownership.sh' in workflow,'normalized Debian package owner build')
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
     data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
     if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')
@@ -40,4 +40,6 @@ for name in ('runtime','shared','prefs','cc'):
 require('RootHide' in (r/'README.md').read_text(),'compatibility boundary docs')
 for path in sorted((r/'scripts').glob('*.py')):
     compile(path.read_text(),str(path),'exec');require(True,'Python syntax '+path.name)
+normalizer=(r/'scripts/normalize-deb-ownership.sh').read_text()
+require('dpkg-deb --extract' in normalizer and 'dpkg-deb --control' in normalizer and '--root-owner-group' in normalizer,'DEB ownership normalization script')
 print(json.dumps({'status':'passed','level':'source/metadata/resource contracts only','checks':checks},indent=2,ensure_ascii=False))
