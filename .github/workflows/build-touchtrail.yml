@@ -61,11 +61,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          brew install fakeroot ldid xz
+          brew install ldid xz
           "$THEOS/bin/install-sdk" iPhoneOS16.5
       - name: Compile, link, sign and package
         working-directory: source/PengTouchTrail
-        run: make clean package
+        run: |
+          sudo -E make clean package
+          sudo chown -R "$(id -u):$(id -g)" packages
       - name: Inspect exact output
         working-directory: source/PengTouchTrail
         run: |
