@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <math.h>
 #import <stdint.h>
+#import "PGTGeometryRules.h"
 
 // Value-only coordinate epoch. Tokens are compared, never dereferenced/retained.
 typedef struct {
@@ -36,10 +37,8 @@ static inline BOOL PGTGeometryCapture(UIView *view, PGTGeometryEpoch *epoch) {
     return YES;
 }
 static inline BOOL PGTGeometryEqual(PGTGeometryEpoch a, PGTGeometryEpoch b) {
-    if (a.screenToken != b.screenToken || a.sceneToken != b.sceneToken || a.orientation != b.orientation || !CGRectEqualToRect(a.bounds, b.bounds) || !CGRectEqualToRect(a.sceneBounds, b.sceneBounds) || !CGRectEqualToRect(a.fixedBounds, b.fixedBounds)) return NO;
-    for (NSUInteger i = 0; i < 3; i++) {
-        // Ignore conversion roundoff, not physical subpixel geometry changes.
-        if (fabs(a.basis[i].x - b.basis[i].x) > .0001 || fabs(a.basis[i].y - b.basis[i].y) > .0001) return NO;
-    }
-    return YES;
+    // Scene origins can translate continuously during a system full-screen swipe.
+    // Compare geometry sizes and basis vectors, not absolute scene/screen offsets.
+    if (a.screenToken != b.screenToken || a.sceneToken != b.sceneToken || a.orientation != b.orientation || !CGRectEqualToRect(a.bounds, b.bounds) || fabs(CGRectGetWidth(a.sceneBounds)-CGRectGetWidth(b.sceneBounds)) > .0001 || fabs(CGRectGetHeight(a.sceneBounds)-CGRectGetHeight(b.sceneBounds)) > .0001 || !CGRectEqualToRect(a.fixedBounds, b.fixedBounds)) return NO;
+    return PGTGeometryRelativeBasisEqual(a.basis[0].x,a.basis[0].y,a.basis[1].x,a.basis[1].y,a.basis[2].x,a.basis[2].y,b.basis[0].x,b.basis[0].y,b.basis[1].x,b.basis[1].y,b.basis[2].x,b.basis[2].y,.0001);
 }

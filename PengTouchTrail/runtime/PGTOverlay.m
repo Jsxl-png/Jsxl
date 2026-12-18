@@ -30,6 +30,7 @@ static const NSTimeInterval PGTLostEndTimeout = 15;
 @property (nonatomic) CFTimeInterval updated;
 @property (nonatomic) CFTimeInterval ended;
 @property (nonatomic) CGFloat displacement;
+@property (nonatomic) BOOL beganFromMove;
 @property (nonatomic) BOOL holdShown;
 @property (nonatomic) NSUInteger colorSlot;
 @property (nonatomic) NSTimeInterval eventTimestamp;
@@ -121,11 +122,13 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     CFTimeInterval _captionUntil;
     CGFloat _pinchBaseline;
     BOOL _pinchShown;
+    BOOL _mayResumeMovedTouch;
 }
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
         _fingers = [NSMutableDictionary dictionary];
+        _mayResumeMovedTouch = YES;
         self.opaque = NO;
         self.userInteractionEnabled = NO;
         self.accessibilityElementsHidden = YES;
@@ -183,6 +186,10 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     [self setNeedsDisplay];
     if (self.becameIdle) self.becameIdle();
 }
+- (void)resetForPrivacyLoss {
+    _mayResumeMovedTouch = NO;
+    [self reset];
+}
 - (void)startDisplayLink {
     if (_displayLink || !self.hasContent) return;
     PGTDisplayProxy *proxy = [[PGTDisplayProxy alloc] init];
@@ -209,7 +216,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
 - (void)consumeEvent:(UIEvent *)event sourceWindow:(UIWindow *)source {
     if (!NSThread.isMainThread || event.type != UIEventTypeTouches || !_configuration) return;
     [self synchronizeGeometry];
-    if (!_geometryValid || !self.permissionCheck || !self.permissionCheck()) { [self reset]; return; }
+    if (!_geometryValid || !self.permissionCheck || !self.permissionCheck()) { [self resetForPrivacyLoss]; return; }
     CFTimeInterval now = CACurrentMediaTime();
     for (UITouch *touch in event.allTouches) {
         if (touch.type != UITouchTypeDirect) continue;
@@ -237,8 +244,9 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
             continue;
         }
         if (!finger) {
-            // Do not resurrect an ended/moved stream after a privacy gate changes.
-            if (phase != UITouchPhaseBegan) continue;
+            // A direct Moved touch proves an active physical contact even if SpringBoard's gesture handoff omitted Began.
+            if (!PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)) continue;
+            if (phase == UITouchPhaseBegan) _mayResumeMovedTouch = YES;
             if (_fingers.count >= PGTMaximumFingers) {
                 NSNumber *oldest = nil;
                 CFTimeInterval oldestTime = INFINITY;
@@ -252,6 +260,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
             finger.token = token;
             finger.origin = point;
             finger.began = now;
+            finger.beganFromMove = phase == UITouchPhaseMoved;
             finger.colorSlot = _colorIndex++;
             _fingers[key] = finger;
         }
@@ -265,7 +274,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         if (phase == UITouchPhaseEnded || phase == UITouchPhaseCancelled) {
             finger.ended = now;
             if (phase != UITouchPhaseCancelled && !_pinchShown) {
-                if (finger.displacement < 10 && now - finger.began < .35) [self caption:PGTCaption(_configuration, @"Tap", @"轻点") now:now];
+                if (!finger.beganFromMove && finger.displacement < 10 && now - finger.began < .35) [self caption:PGTCaption(_configuration, @"Tap", @"轻点") now:now];
                 else if (finger.displacement > 30) [self caption:PGTCaption(_configuration, @"Swipe", @"滑动") now:now];
             }
         }
@@ -299,7 +308,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
 - (void)displayTick:(CADisplayLink *)link {
     (void)link;
     [self synchronizeGeometry];
-    if (!_geometryValid || !self.permissionCheck || !self.permissionCheck()) { [self reset]; return; }
+    if (!_geometryValid || !self.permissionCheck || !self.permissionCheck()) { [self resetForPrivacyLoss]; return; }
     CFTimeInterval now = CACurrentMediaTime();
     NSTimeInterval duration = [_configuration.values[@"TrailDuration"] doubleValue];
     for (NSNumber *key in _fingers.allKeys) {
@@ -333,6 +342,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     CFTimeInterval now = CACurrentMediaTime();
     NSDictionary *settings = _configuration.values;
     CGFloat opacity = [settings[@"Opacity"] doubleValue];
+    CGFloat materialOpacity = [settings[@"MaterialOpacity"] doubleValue];
     CGFloat size = [settings[@"GIFSize"] doubleValue];
     CGFloat width = [settings[@"LineWidth"] doubleValue];
     NSTimeInterval duration = [settings[@"TrailDuration"] doubleValue];
@@ -351,24 +361,26 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         }
         CGFloat endFade = finger.ended ? MAX(0, 1 - (now - finger.ended) / .2) : 1;
         if (endFade <= 0) continue;
-        // Multicolor is applied ONLY to the trail / ring, never to PNG or GIF pixels.
-        CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:opacity * endFade].CGColor);
+        if (materialOpacity <= 0) continue; // No artwork, ring or fallback at zero.
+        // The touch ring belongs to the artwork, not to the trailing line.
+        CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:materialOpacity * endFade].CGColor);
         CGContextSetLineWidth(context, MAX(1, width * .6));
         CGFloat radius = MAX(7, size * .24);
         CGContextStrokeEllipseInRect(context, CGRectMake(finger.location.x - radius, finger.location.y - radius, radius * 2, radius * 2));
+        if (materialOpacity <= 0) continue; // No artwork or fallback at zero.
         UIImage *image = _animation ? [_animation imageAtElapsedTime:now - finger.began speed:[settings[@"GIFSpeed"] doubleValue]] : _styleImage;
         CGPoint center = finger.location;
         if (above) center.y -= size * .5 + 14;
         if (image && image.size.width > 0 && image.size.height > 0) {
             CGFloat scale = size / MAX(image.size.width, image.size.height);
             CGSize fitted = CGSizeMake(image.size.width * scale, image.size.height * scale);
-            [image drawInRect:CGRectMake(center.x - fitted.width * .5, center.y - fitted.height * .5, fitted.width, fitted.height) blendMode:kCGBlendModeNormal alpha:opacity * endFade];
+            [image drawInRect:CGRectMake(center.x - fitted.width * .5, center.y - fitted.height * .5, fitted.width, fitted.height) blendMode:kCGBlendModeNormal alpha:materialOpacity * endFade];
         } else {
             // Vector focus fallback also works when resource discovery fails.
-            CGContextSetStrokeColorWithColor(context, [UIColor.whiteColor colorWithAlphaComponent:opacity * endFade].CGColor);
+            CGContextSetStrokeColorWithColor(context, [UIColor.whiteColor colorWithAlphaComponent:materialOpacity * endFade].CGColor);
             CGContextSetLineWidth(context, 2);
             CGContextStrokeEllipseInRect(context, CGRectMake(center.x - size * .35, center.y - size * .35, size * .7, size * .7));
-            CGContextSetFillColorWithColor(context, [color colorWithAlphaComponent:opacity * endFade * .5].CGColor);
+            CGContextSetFillColorWithColor(context, [color colorWithAlphaComponent:materialOpacity * endFade * .5].CGColor);
             CGContextFillEllipseInRect(context, CGRectMake(center.x - 3, center.y - 3, 6, 6));
         }
     }

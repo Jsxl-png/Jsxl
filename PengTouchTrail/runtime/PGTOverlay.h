@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)consumeEvent:(UIEvent *)event sourceWindow:(UIWindow *)source;
 - (void)synchronizeGeometry;
 - (void)reset;
+- (void)resetForPrivacyLoss;
 @end
 @interface PGTOverlayWindow : UIWindow
 @property (nonatomic, strong, readonly) PGTCanvasView *canvas;

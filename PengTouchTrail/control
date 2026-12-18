@@ -1,6 +1,6 @@
 Package: com.pgg.touchtrail
 Name: 鹏の触摸轨迹
-Version: 0.1.0~beta1
+Version: 0.1.0~beta2
 Architecture: iphoneos-arm64
 Description: 原创触点样式、GIF 与触摸拖尾；仅用于已支持注入的越狱环境。
 Maintainer: Pgg

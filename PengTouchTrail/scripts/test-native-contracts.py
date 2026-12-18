@@ -43,7 +43,12 @@ class NativeContracts(unittest.TestCase):
         m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasActiveTouches',m)
     def test_memory_release_and_backoff(self):
         m=method(self.rt,'memoryWarning');self.assertIn('_revision++',m);self.assertIn('CACurrentMediaTime() + 2.0',m);self.assertIn('_animation = nil',m)
-    def test_no_new_finger_without_began(self):self.assertIn('UITouchPhaseBegan',method(self.ov[self.ov.index('@implementation PGTCanvasView'):],'consumeEvent'))
+    def test_moved_touch_can_recover_after_gate(self):
+        m=method(self.ov[self.ov.index('@implementation PGTCanvasView'):],'consumeEvent')
+        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)',m)
+        self.assertIn('resetForPrivacyLoss',m)
+        self.assertLess(m.index('self.permissionCheck()'),m.index('PGTMayStartTouch'))
+        self.assertNotIn('phase == UITouchPhaseStationary)',m)
     def test_delete_commits_before_unlink(self):
         m=method(self.ui,'confirmDeleteGIF');self.assertLess(m.index('[PGTPreferences patch:patch'),m.index('[PGTGIFStore deleteID:identifier'));self.assertIn('[PGTPreferences patch:before',m)
     def test_import_cleanup_requires_confirmed_rollback(self):self.assertIn('confirmed && [PGTGIFStore deleteID:',self.ui)

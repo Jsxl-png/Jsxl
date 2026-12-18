@@ -28,12 +28,12 @@ UIColor *PGTTrailColor(NSString *name) {
     return colors[name] ?: PGTPurple();
 }
 static NSArray<NSString *> *PGTStyleKeys(void) {
-    return @[@"Style",@"GIFSelected",@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity"];
+    return @[@"Style",@"GIFSelected",@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity",@"MaterialOpacity"];
 }
 @implementation PGTPreferences
 + (NSDictionary *)defaults {
     static NSDictionary *values; static dispatch_once_t once;
-    dispatch_once(&once, ^{ values = @{@"Enabled":@YES,@"OnlyCaptured":@YES,@"Paused":@NO,@"Language":@"auto",@"Style":@"focus",@"GIFSize":@33,@"GIFSpeed":@.8,@"Position":@"center",@"GestureCaptions":@NO,@"TrailColor":@"theme",@"Multicolor":@NO,@"TrailDuration":@.35,@"LineWidth":@3.5,@"Opacity":@.35,@"Blacklist":@[],@"GIFSelected":@"",@"GIFItems":@[],@"SavedSlots":@{}}; });
+    dispatch_once(&once, ^{ values = @{@"Enabled":@YES,@"OnlyCaptured":@YES,@"Paused":@NO,@"Language":@"auto",@"Style":@"focus",@"GIFSize":@33,@"GIFSpeed":@.8,@"Position":@"center",@"GestureCaptions":@NO,@"TrailColor":@"theme",@"Multicolor":@NO,@"TrailDuration":@.35,@"LineWidth":@3.5,@"Opacity":@.35, @"MaterialOpacity":@1,@"Blacklist":@[],@"GIFSelected":@"",@"GIFItems":@[],@"SavedSlots":@{}}; });
     return values;
 }
 + (BOOL)validUUID:(NSString *)text {
@@ -52,7 +52,7 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
     if (![self defaults][key] || !value) return NO;
     if ([@[@"Enabled",@"OnlyCaptured",@"Paused",@"GestureCaptions",@"Multicolor"] containsObject:key])
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
-    NSDictionary *ranges = @{@"GIFSize":@[@16,@100],@"GIFSpeed":@[@.25,@3],@"TrailDuration":@[@.05,@2],@"LineWidth":@[@.5,@12],@"Opacity":@[@0.0,@1]};
+    NSDictionary *ranges = @{@"GIFSize":@[@16,@100],@"GIFSpeed":@[@.25,@3],@"TrailDuration":@[@.05,@2],@"LineWidth":@[@.5,@12],@"Opacity":@[@0.0,@1], @"MaterialOpacity":@[@0.0,@1]};
     if (ranges[key]) {
         if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
         double n = [value doubleValue]; NSArray *r = ranges[key];
@@ -84,7 +84,11 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
         for (id slot in value) {
             if (![@[@"1",@"2",@"3"] containsObject:slot]) return NO;
             id snapshot = value[slot];
-            if (![snapshot isKindOfClass:NSDictionary.class] || [snapshot count] != PGTStyleKeys().count) return NO;
+            // Old slots have no MaterialOpacity. Accept only that exact legacy
+            // shape so existing slots survive without rewriting user preferences.
+            if (![snapshot isKindOfClass:NSDictionary.class]) return NO;
+            BOOL legacy = [snapshot count] + 1 == PGTStyleKeys().count && !snapshot[@"MaterialOpacity"];
+            if (!legacy && [snapshot count] != PGTStyleKeys().count) return NO;
             for (id k in snapshot) if (![PGTStyleKeys() containsObject:k] || ![self valid:snapshot[k] key:k]) return NO;
         }
         return YES;
@@ -95,6 +99,8 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
 + (id)value:(NSString *)key {
     // One-key reads only. A failed read never causes a domain rewrite.
     id raw = CFBridgingRelease(CFPreferencesCopyValue((__bridge CFStringRef)key, (__bridge CFStringRef)PGTDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
+    // Migrate legacy one-slider settings without writing any preference values.
+    if (!raw && [key isEqualToString:@"MaterialOpacity"]) raw = CFBridgingRelease(CFPreferencesCopyValue(CFSTR("Opacity"), (__bridge CFStringRef)PGTDomain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     return [self valid:raw key:key] ? raw : [self defaults][key];
 }
 + (BOOL)patch:(NSDictionary *)values error:(NSError **)error {
@@ -252,10 +258,10 @@ static NSData *PGTNormalizeImport(NSData *data, NSString **extension, NSError **
     NSDictionary *properties = source ? CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL)) : nil;
     double width = [properties[(__bridge NSString *)kCGImagePropertyPixelWidth] doubleValue];
     double height = [properties[(__bridge NSString *)kCGImagePropertyPixelHeight] doubleValue];
-    BOOL valid = source && [@[@"public.png", @"public.jpeg", @"public.heic", @"public.heif"] containsObject:type] && CGImageSourceGetCount(source) == 1 && CGImageSourceGetStatus(source) == kCGImageStatusComplete && isfinite(width) && isfinite(height) && width >= 1 && height >= 1 && width <= 50000000 && height <= 50000000 && width * height <= 50000000 && floor(width) == width && floor(height) == height;
+    BOOL valid = source && [@[@"public.png", @"public.jpeg", @"public.heic", @"public.heif"] containsObject:type] && CGImageSourceGetCount(source) == 1 && CGImageSourceGetStatus(source) == kCGImageStatusComplete && isfinite(width) && isfinite(height) && width >= 1 && height >= 1 && width <= 50000000 && height <= 50000000 && width * height <= 12000000 && floor(width) == width && floor(height) == height;
     CGImageRef thumb = valid ? CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES, (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES, (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@512, (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES}) : NULL;
     if (source) CFRelease(source);
-    if (!thumb) { PGTFail(error, @"Select a complete GIF, PNG, JPEG or HEIC image (≤8 MiB, ≤50M input pixels)."); return nil; }
+    if (!thumb) { PGTFail(error, @"Select a complete GIF, PNG, JPEG or HEIC image (≤8 MiB, ≤12M input pixels)."); return nil; }
     size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = PGTMaterialExtentValid(w,h,1,false) ? CGBitmapContextCreate(NULL,w,h,8,w*4,rgb,kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big) : NULL;
@@ -517,15 +523,18 @@ static NSData *PGTManagedData(NSString *identifier) {
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
     for (NSDictionary *contact in self.contacts.allValues) {
         NSArray *points = contact[@"points"]; if (!points.count) continue;
-        CGFloat alpha = [self.configuration[@"Opacity"] doubleValue];
-        if ([contact[@"ended"] boolValue]) alpha *= MAX(0,1-(now-[points.lastObject[@"time"] doubleValue])/[self.configuration[@"TrailDuration"] doubleValue]);
+        CGFloat fade = [contact[@"ended"] boolValue] ? MAX(0,1-(now-[points.lastObject[@"time"] doubleValue])/[self.configuration[@"TrailDuration"] doubleValue]) : 1;
+        CGFloat alpha = [self.configuration[@"Opacity"] doubleValue] * fade;
+        CGFloat materialAlpha = [self.configuration[@"MaterialOpacity"] doubleValue] * fade;
         UIColor *color = [self.configuration[@"Multicolor"] boolValue] ? colors[[contact[@"color"] unsignedIntegerValue]] : selectedColor;
         CGContextSaveGState(context); CGContextSetAlpha(context, alpha); [color setStroke]; [color setFill];
         UIBezierPath *path = UIBezierPath.bezierPath; path.lineWidth = [self.configuration[@"LineWidth"] doubleValue]; path.lineCapStyle = kCGLineCapRound; path.lineJoinStyle = kCGLineJoinRound;
         for (NSUInteger i=0;i<points.count;i++) { CGPoint p = [points[i][@"point"] CGPointValue]; if (i) [path addLineToPoint:p]; else [path moveToPoint:p]; }
         [path stroke];
         CGPoint last = [points.lastObject[@"point"] CGPointValue]; NSString *style = self.configuration[@"Style"];
-        if ([style isEqualToString:@"focus"]) {
+        CGContextSetAlpha(context, materialAlpha);
+        if (materialAlpha <= 0) { /* Explicit zero draws no artwork fallback. */ }
+        else if ([style isEqualToString:@"focus"]) {
             CGContextStrokeEllipseInRect(context,CGRectMake(last.x-13,last.y-13,26,26)); CGContextFillEllipseInRect(context,CGRectMake(last.x-4,last.y-4,8,8));
         } else {
             CGFloat size = [style isEqualToString:@"gif"] ? [self.configuration[@"GIFSize"] doubleValue] : 42;

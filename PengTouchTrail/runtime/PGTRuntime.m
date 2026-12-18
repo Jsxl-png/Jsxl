@@ -128,8 +128,6 @@ static NSBundle *PGTAssetsBundle(void) {
     // Global gesture windows are allowed to have no UIWindowScene. Their local
     // frame/lifetime is not the coordinate space in which our samples are stored.
     __weak UIScreen *_sourceScreen;
-    PGTGeometryEpoch _sourceGeometry;
-    BOOL _sourceGeometryValid;
     int _preferencesToken;
     int _lockToken;
     BOOL _darwinLockKnown;
@@ -200,7 +198,7 @@ static NSBundle *PGTAssetsBundle(void) {
     return YES;
 }
 - (void)hideAndClear {
-    [_window.canvas reset];
+    [_window.canvas resetForPrivacyLoss];
     _window.hidden = YES;
 }
 - (void)refreshGate {
@@ -301,23 +299,23 @@ static NSBundle *PGTAssetsBundle(void) {
         // never replace the main application scene, even when recently visible.
         if (![scene.session.role isEqualToString:UIWindowSceneSessionRoleApplication] || scene.screen != source.screen || scene.activationState == UISceneActivationStateUnattached) continue;
         NSInteger score = 0;
-        if (scene == _window.windowScene) score += 40;
-        if (scene == source.windowScene) score += 20;
-        if (scene.activationState == UISceneActivationStateForegroundActive) score += 10;
+        if (scene.activationState == UISceneActivationStateForegroundActive) score += 100;
+        else if (scene.activationState == UISceneActivationStateForegroundInactive) score += 10;
+        if (scene == source.windowScene) score += 80;
+        if (scene == _window.windowScene && scene.activationState == UISceneActivationStateForegroundActive) score += 20;
         if (scene.screen == UIScreen.mainScreen) score += 5;
         if (!best || score > bestScore) { best = scene; bestScore = score; }
     }
     return best;
 }
 - (BOOL)synchronizeSourceGeometry {
-    PGTGeometryEpoch current = {0};
-    BOOL valid = _sourceScreen && _sourceScreen == _window.screen && PGTGeometryCapture(_window.canvas, &current);
-    BOOL changed = valid != _sourceGeometryValid || (valid && !PGTGeometryEqual(current, _sourceGeometry));
-    _sourceGeometryValid = valid;
-    if (valid) _sourceGeometry = current;
-    if (changed || !valid) [_window.canvas reset];
+    BOOL valid = _sourceScreen && _sourceScreen == _window.screen;
+    if (!valid) { [_window.canvas resetForPrivacyLoss]; return NO; }
+    // The canvas owns the view epoch and performs the single reset when it truly
+    // changes. The runtime only gates screen ownership; duplicate epochs here
+    // caused layout/permission/draw paths to clear the same stream twice.
     [_window.canvas synchronizeGeometry];
-    return valid;
+    return YES;
 }
 - (BOOL)prepareWindowForSource:(UIWindow *)source {
     UIWindowScene *scene = [self sceneForSource:source];

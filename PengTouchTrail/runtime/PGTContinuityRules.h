@@ -8,4 +8,8 @@ static inline bool PGTKeepAppearanceTouches(bool wasPermitted, bool nowPermitted
 static inline bool PGTDuplicateTouch(double previousTimestamp, long previousPhase, double timestamp, long phase) {
     return previousTimestamp == timestamp && previousPhase == phase;
 }
+static inline bool PGTMayStartTouch(bool alreadyTracked, bool began, bool moved, bool mayResumeMoved) {
+    return alreadyTracked || began || (moved && mayResumeMoved);
+}
+
 #endif

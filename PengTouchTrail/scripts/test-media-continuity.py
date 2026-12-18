@@ -12,6 +12,7 @@ class MediaContinuityTests(unittest.TestCase):
         code=r'''
 #include "shared/PGTMediaRules.h"
 #include "runtime/PGTContinuityRules.h"
+#include "runtime/PGTGeometryRules.h"
 #include <stdio.h>
 #define CHECK(x) do {if (!(x)) {fprintf(stderr,"failed line %d\n",__LINE__);return 1;}} while(0)
 int main(void) {
@@ -37,7 +38,15 @@ int main(void) {
  CHECK(PGTDuplicateTouch(1,0,1,0));
  CHECK(!PGTDuplicateTouch(1,0,1,1));
  CHECK(!PGTDuplicateTouch(1,0,2,0));
- puts("production media/color/continuity helper checks passed");return 0;
+ CHECK(PGTMayStartTouch(false,true,false,false));
+ CHECK(PGTMayStartTouch(false,false,true,true));
+ CHECK(!PGTMayStartTouch(false,false,true,false));
+ CHECK(!PGTMayStartTouch(false,false,false,true));
+ CHECK(PGTMayStartTouch(true,false,false,false));
+ CHECK(PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,400,300,528,300,400,428,.0001));
+ CHECK(!PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,400,300,400,428,272,300,.0001));
+ CHECK(!PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,0,0,256,0,0,256,.0001));
+ puts("production media/color/continuity/geometry helper checks passed");return 0;
 }
 '''
         with tempfile.TemporaryDirectory() as d:
@@ -50,13 +59,23 @@ int main(void) {
     def test_nilless_source_scene_not_required(self):
         rt=(R/'runtime/PGTRuntime.m').read_text()
         self.assertNotIn('PGTGeometryCapture(_sourceWindow',rt)
-        self.assertIn('PGTGeometryCapture(_window.canvas, &current)',rt)
         self.assertLess(rt.index('_sourceScreen = source.screen'),rt.index('if (![self prepareWindowForSource:source])'))
+        geometry=(R/'runtime/PGTGeometry.h').read_text()
+        self.assertIn('PGTGeometryRelativeBasisEqual',geometry)
+        sync=rt[rt.index('- (BOOL)synchronizeSourceGeometry'):rt.index('- (BOOL)prepareWindowForSource:')]
+        self.assertNotIn('_sourceGeometry',rt)
+        self.assertIn('[_window.canvas synchronizeGeometry]',sync)
+        self.assertNotIn('[_window.canvas reset];',sync)
+        scene=rt[rt.index('- (UIWindowScene *)sceneForSource:'):rt.index('- (BOOL)synchronizeSourceGeometry {')]
+        self.assertIn('ForegroundActive) score += 100',scene)
+        self.assertIn('scene == source.windowScene) score += 80',scene)
     def test_privacy_gates_not_bypassed(self):
         rt=(R/'runtime/PGTRuntime.m').read_text()
         for text in ('!lockKnown || locked','OnlyCaptured','!foreground || [blacklist containsObject:foreground]','[self permitted]'):
             self.assertIn(text,rt)
-        self.assertIn('if (phase != UITouchPhaseBegan) continue',(R/'runtime/PGTOverlay.m').read_text())
+        ov=(R/'runtime/PGTOverlay.m').read_text()
+        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)',ov)
+        self.assertIn('[self resetForPrivacyLoss]',ov)
     def test_photos_original_file_and_no_full_library_permission(self):
         ui=(R/'prefs/PGTPrefsController.m').read_text()
         for text in ('PHPickerViewController','PHPickerConfigurationAssetRepresentationModeCurrent','UTTypeGIF.identifier','loadFileRepresentationForTypeIdentifier','[PGTGIFStore importURL:url error:&error]','generation != self.importGeneration'):
@@ -80,7 +99,7 @@ int main(void) {
         self.assertLess(schedule.index('if (![self permitted])'),schedule.index('publishAnimation:animation'))
     def test_managed_file_limits_and_no_extension_trust(self):
         s=(R/'prefs/PGTPrefsSupport.m').read_text()
-        for text in ('PGTNormalizeImport','CGImageSourceGetType','width * height <= 50000000','kCGImageSourceCreateThumbnailWithTransform','kCGImageSourceThumbnailMaxPixelSize:@512','PGTResolveName','O_NOFOLLOW','physical.count >= 50'):
+        for text in ('PGTNormalizeImport','CGImageSourceGetType','width * height <= 12000000','kCGImageSourceCreateThumbnailWithTransform','kCGImageSourceThumbnailMaxPixelSize:@512','PGTResolveName','O_NOFOLLOW','physical.count >= 50'):
             self.assertIn(text,s)
         rt=(R/'runtime/PGTGIF.m').read_text()
         for text in ('PGTMaterialExtentValid(width, height, count, gif)','memcmp(bytes, pngMagic, 8)','CFSTR("public.png")','before.st_nlink != 1'):
@@ -90,6 +109,21 @@ int main(void) {
         self.assertIn('pathForResource:style ofType:@"png" inDirectory:@"styles"',ov)
         for name in ('focus','jellyfish','tiger','starlight'):
             self.assertTrue((R/'assets/styles'/f'{name}.png').is_file())
+    def test_independent_opacity_zero_and_legacy_migration(self):
+        ui=(R/'prefs/PGTPrefsController.m').read_text();prefs=(R/'prefs/PGTPrefsSupport.m').read_text();cfg=(R/'shared/PGTConfig.m').read_text();ov=(R/'runtime/PGTOverlay.m').read_text()
+        self.assertIn('slider:@"Opacity" title:PGTText(@"轨迹不透明度"',ui)
+        self.assertIn('slider:@"MaterialOpacity" title:PGTText(@"素材不透明度"',ui)
+        self.assertIn('@"Opacity":@[@0.0,@1]',cfg);self.assertIn('@"MaterialOpacity":@[@0.0,@1]',cfg)
+        self.assertIn('if (!values[@"MaterialOpacity"]',cfg)
+        self.assertIn('PGTStyleKeys().count && !snapshot[@"MaterialOpacity"]',prefs)
+        self.assertIn('!raw && [key isEqualToString:@"MaterialOpacity"]',prefs)
+        draw=ov[ov.index('- (void)drawRect:'):]
+        self.assertIn('CGFloat opacity = [settings[@"Opacity"] doubleValue]',draw)
+        self.assertIn('CGFloat materialOpacity = [settings[@"MaterialOpacity"] doubleValue]',draw)
+        self.assertLess(draw.index('if (materialOpacity <= 0) continue'),draw.index('UIImage *image = _animation'))
+        preview=prefs[prefs.index('- (void)drawRect:'):]
+        self.assertIn('CGFloat alpha = [self.configuration[@"Opacity"] doubleValue]',preview)
+        self.assertIn('CGFloat materialAlpha = [self.configuration[@"MaterialOpacity"] doubleValue]',preview)
     def test_custom_color_picker_shared_validation(self):
         ui=(R/'prefs/PGTPrefsController.m').read_text()
         self.assertIn('picker.supportsAlpha = NO',ui);self.assertIn('minimum:0 maximum:1',ui)

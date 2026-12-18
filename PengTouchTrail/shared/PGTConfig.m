@@ -33,7 +33,7 @@ BOOL PGTValidGIFFilename(id value) {
                      @"Style":@"focus", @"GIFSize":@33, @"GIFSpeed":@.8,
                      @"Position":@"center", @"GestureCaptions":@NO,
                      @"TrailColor":@"theme", @"Multicolor":@NO,
-                     @"TrailDuration":@.35, @"LineWidth":@3.5, @"Opacity":@.35,
+                     @"TrailDuration":@.35, @"LineWidth":@3.5, @"Opacity":@.35, @"MaterialOpacity":@1,
                      @"Blacklist":@[], @"GIFSelected":@""};
     });
     return defaults;
@@ -44,7 +44,7 @@ BOOL PGTValidGIFFilename(id value) {
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
     }
     NSDictionary *ranges = @{@"GIFSize":@[@16,@100], @"GIFSpeed":@[@.25,@3],
-                             @"TrailDuration":@[@.05,@2], @"LineWidth":@[@.5,@12], @"Opacity":@[@0.0,@1]};
+                             @"TrailDuration":@[@.05,@2], @"LineWidth":@[@.5,@12], @"Opacity":@[@0.0,@1], @"MaterialOpacity":@[@0.0,@1]};
     NSArray *range = ranges[key];
     if (range) {
         if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
@@ -78,6 +78,7 @@ BOOL PGTValidGIFFilename(id value) {
                 validated[key] = [key isEqualToString:@"Blacklist"] ? [[NSArray alloc] initWithArray:value copyItems:YES] : [value copy];
             }
         }
+        if (!values[@"MaterialOpacity"] && [[self class] isValidValue:values[@"Opacity"] forKey:@"Opacity"]) validated[@"MaterialOpacity"] = [values[@"Opacity"] copy];
         _privacyValid = YES;
         for (NSString *key in @[@"Enabled", @"OnlyCaptured", @"Paused", @"Blacklist"]) {
             if (values[key] && ![[self class] isValidValue:values[key] forKey:key]) _privacyValid = NO;
