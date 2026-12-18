@@ -18,6 +18,10 @@ info=plistlib.loads((r/'prefs/Info.plist').read_bytes())
 require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecutable']=='PggTouchTrailPrefs','settings class/executable')
 cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
 require(cc['NSPrincipalClass']=='PGTModule','control center principal')
+for name in ('prefs','cc'):
+    makefile=(r/name/'Makefile').read_text()
+    require('TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks' in makefile,'explicit private framework SDK path '+name)
+    require('PRIVATE_FRAMEWORKS =' in makefile,'private framework link '+name)
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
     data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
     if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')

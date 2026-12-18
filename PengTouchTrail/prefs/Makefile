@@ -1,4 +1,5 @@
-TARGET ?= iphone:clang:latest:15.0
+TARGET ?= iphone:clang:16.5:15.0
+TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 ARCHS = arm64 arm64e
 include $(THEOS)/makefiles/common.mk
 

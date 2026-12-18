@@ -1,3 +1,4 @@
+TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks
 include $(THEOS)/makefiles/common.mk
 BUNDLE_NAME = PggTouchTrailCC
 PggTouchTrailCC_FILES = PGTModule.m
