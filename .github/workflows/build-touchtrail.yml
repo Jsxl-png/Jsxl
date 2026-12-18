@@ -61,7 +61,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          brew install ldid xz
+          brew install fakeroot ldid xz
           "$THEOS/bin/install-sdk" iPhoneOS16.5
       - name: Compile, link, sign and package
         working-directory: source/PengTouchTrail
