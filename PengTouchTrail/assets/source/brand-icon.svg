@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><clipPath id="icon-clip"><rect width="1024" height="1024" rx="224"/></clipPath><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#8f70ef"/><stop offset=".52" stop-color="#7152d5"/><stop offset="1" stop-color="#4b329b"/></linearGradient></defs><g clip-path="url(#icon-clip)"><rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+<circle cx="824" cy="155" r="310" fill="#b7a2ff" opacity=".12"/>
+<circle cx="128" cy="896" r="300" fill="#2c176c" opacity=".17"/>
+<path d="M184 772C348 892 686 878 837 649" fill="none" stroke="#c0b1ff" stroke-width="4" opacity=".22"/>
+<path d="M244 663C154 525 336 392 456 505S464 732 625 689C744 656 786 479 693 378" fill="none" stroke="#fff" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M249 743Q303 793 369 777M290 806Q319 824 352 825" fill="none" stroke="#d8cfff" stroke-width="23" stroke-linecap="round"/>
+<circle cx="693" cy="378" r="132" fill="#a7f5df" opacity=".14"/>
+<circle cx="693" cy="378" r="105" fill="none" stroke="#b4ffe8" stroke-width="8" opacity=".6"/>
+<circle cx="693" cy="378" r="76" fill="#a7f5df"/>
+<circle cx="674" cy="359" r="15" fill="#fff" opacity=".9"/>
+<circle cx="278" cy="283" r="11" fill="#cfc0ff"/>
+<path d="M408 218v26m-13-13h26" stroke="#d1c4ff" stroke-width="7" stroke-linecap="round"/>
+</g></svg>

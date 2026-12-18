@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>CFBundleDisplayName</key><string>鹏の触摸轨迹</string>
+  <key>CFBundleName</key><string>PggTouchTrailPrefs</string>
+  <key>CFBundleIdentifier</key><string>com.pgg.touchtrail.preferences</string>
+  <key>CFBundleExecutable</key><string>PggTouchTrailPrefs</string>
+  <key>CFBundlePackageType</key><string>BNDL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>MinimumOSVersion</key><string>15.0</string>
+  <key>NSPrincipalClass</key><string>PGTPrefsController</string>
+  <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
+</dict></plist>

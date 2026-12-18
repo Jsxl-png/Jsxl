@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Deterministic source/resource contracts, not a substitute for device tests."""
+import hashlib,json,pathlib,plistlib,re,struct,subprocess,sys
+r=pathlib.Path(__file__).resolve().parents[1]
+checks=[]
+def require(test,name):
+    checks.append({'check':name,'passed':bool(test)})
+    if not test:raise ValueError(name)
+control=(r/'control').read_text()
+for line in ('Package: com.pgg.touchtrail','Name: 鹏の触摸轨迹','Author: Pgg','Version: 0.1.0~beta1','firmware (>= 15.0)','firmware (<= 17.3.1)','Conflicts: com.82flex.touchvis'):require(line in control,'metadata '+line)
+for path in sorted(r.rglob('*.plist')):
+    if any(x in path.parts for x in ('.git','.theos','packages')):continue
+    doc=plistlib.loads(path.read_bytes());require(isinstance(doc,dict),'plist '+str(path.relative_to(r)))
+require(plistlib.loads((r/'PggTouchTrail.plist').read_bytes())=={'Filter':{'Bundles':['com.apple.springboard']}},'SpringBoard-only injection filter')
+entry=plistlib.loads((r/'layout/Library/PreferenceLoader/Preferences/PggTouchTrail.plist').read_bytes())['entry']
+require(entry['detail']=='PGTPrefsController','settings principal route')
+info=plistlib.loads((r/'prefs/Info.plist').read_bytes())
+require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecutable']=='PggTouchTrailPrefs','settings class/executable')
+cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
+require(cc['NSPrincipalClass']=='PGTModule','control center principal')
+for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
+    data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
+    if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')
+prov=json.loads((r/'vendor/Touch-Viz/PROVENANCE.json').read_text())
+require(prov['commit']=='1b536314d4b10fbb7949f0a532671c6c0c98a29e','pinned upstream')
+for record in prov['files']:
+    b=(r/'vendor/Touch-Viz'/record['path']).read_bytes();require(hashlib.sha256(b).hexdigest()==record['sha256'],'upstream bytes '+record['path'])
+license_text=(r/'licenses/Touch-Viz-MIT.txt').read_text();require('OwnGoal Studio' in license_text and 'Permission is hereby granted' in license_text,'retained upstream MIT')
+for name in ('runtime','shared','prefs','cc'):
+    sources=list((r/name).glob('*.m'));require(bool(sources),'native implementation '+name)
+    text='\n'.join(x.read_text() for x in sources)
+    require('com.pgg.touchtrail' in text or name=='runtime','preferences domain '+name)
+    require(not re.search(r'https?://(?!github.com)',text),'no runtime network endpoints '+name)
+require('RootHide' in (r/'README.md').read_text(),'compatibility boundary docs')
+for path in sorted((r/'scripts').glob('*.py')):
+    compile(path.read_text(),str(path),'exec');require(True,'Python syntax '+path.name)
+print(json.dumps({'status':'passed','level':'source/metadata/resource contracts only','checks':checks},indent=2,ensure_ascii=False))

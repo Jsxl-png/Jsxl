@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f3f1f8"><meta name="color-scheme" content="light">
+<title>鹏の触摸轨迹 · Pgg · 交互设置预览</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+<header class="topbar"><a class="wordmark" href="#top"><span class="brand-mark">P</span> Pgg <span class="slash">/</span> <span>设计实验室</span></a><span class="preview-badge"><span></span>效果预览 · 非实际注入</span></header>
+<section class="hero" id="top">
+<div class="hero-copy"><div class="eyebrow">让每一次触摸，都有迹可循</div><h1>鹏の触摸轨迹<span class="hero-dot">。</span></h1><p>轻点被看见，滑动有回声。<br class="phone-only">为教程、演示和你的操作节奏而设计。</p><div class="meta"><span>作者 Pgg</span><span>iPhone / iPad</span><span>arm64 / arm64e</span></div></div>
+<img class="hero-icon" src="../assets/store/marketplace-icon-1024.png" width="112" height="112" alt="原创插件图标：紫色背景上回旋的白色轨迹与薄荷绿触点">
+</section>
+<div class="target-note"><span class="note-icon">i</span><p><strong>目标适配 iOS 15.0–17.3.1</strong><span>目标范围不等于全机型已验证。本页为浏览器效果预览，不连接设备、不执行注入。</span></p><a href="../docs/store-zh-CN.md">商城文案 ↗</a></div>
+<main class="settings-grid">
+<div class="stage-column">
+<section class="card main-control" aria-labelledby="control-title">
+<div class="row"><div class="label-stack"><h2 id="control-title">把操作，变成看得见的轨迹</h2><span class="muted">鹏の触摸轨迹 · Pgg</span></div><label class="switch"><input id="enabled" type="checkbox" checked aria-label="启用触摸轨迹预览"><span></span></label></div>
+<div class="divider"></div>
+<div class="row"><div><label for="recordOnly">仅录屏或镜像时显示</label><small>由下方“模拟录屏”开关演示触发条件</small></div><label class="switch"><input id="recordOnly" type="checkbox" checked><span></span></label></div>
+<div class="action-row"><button class="text-button" id="blacklistOpen"><span aria-hidden="true">⊘</span> 应用黑名单 <span id="blacklistCount" class="count">0</span></button><button class="text-button" id="pause" aria-pressed="false"><span aria-hidden="true">Ⅱ</span> 暂停标注</button></div>
+<div class="status-line"><span id="statusDot" class="status-dot"></span><span id="status" role="status">预览运行中 · 模拟录屏已开启</span></div>
+</section>
+<section class="card draw-card" aria-labelledby="draw-title">
+<div class="section-heading"><div><span class="eyebrow">LIVE PLAYGROUND</span><h2 id="draw-title">指尖，试着画一下</h2></div><button id="clear" class="quiet-button">清空</button></div>
+<div class="stage-wrap" id="stageWrap">
+<canvas id="pad" aria-label="触点与拖尾试画区，支持触摸、鼠标和多指" tabindex="0"></canvas>
+<div class="onboarding" id="onboarding" aria-hidden="true"><svg viewBox="0 0 340 210"><path d="M39 151C64 44 132 32 156 98S231 190 282 78" fill="none" stroke="#c7b8ef" stroke-width="7" stroke-linecap="round"/><path d="M57 172C99 142 94 98 143 58" fill="none" stroke="#9bdbc9" stroke-width="3" stroke-dasharray="4 9" stroke-linecap="round"/><circle cx="282" cy="78" r="21" fill="#eee8fc" stroke="#b39cdf" stroke-width="2"/><circle cx="282" cy="78" r="9" fill="#a2dfcf"/><circle cx="143" cy="58" r="7" fill="#b0e0d4"/></svg><span>轻点 · 滑动 · 多指触摸</span><small>这里是独立试画区，不记录你的手势</small></div>
+<div class="canvas-top"><span class="canvas-chip">试画区</span><span id="pointerCount" class="canvas-chip">0 指</span></div>
+<div id="gestureText" class="gesture-caption" aria-live="polite"></div>
+<div class="blocked" id="blocked" hidden><span>Ⅱ</span><strong id="blockedTitle">预览已暂停</strong><small>设置仅影响本页画布</small></div>
+</div>
+<div class="demo-toolbar"><label class="capture-control"><input id="capturing" type="checkbox" checked> 模拟录屏</label><div class="demo-actions"><select id="demoFingers" aria-label="演示手指数"><option value="1">1 指</option><option value="2">2 指</option><option value="3">3 指</option></select><button class="purple-button" id="demo"><span aria-hidden="true">▷</span> 演示手势</button></div></div>
+<div class="section-heading style-heading"><h3>四款原创触点</h3><span id="styleName" class="muted">聚焦</span></div>
+<div class="style-picker" role="group" aria-label="触点样式">
+<button class="style-option selected" data-style="focus" aria-pressed="true"><img src="../assets/styles/focus-preview.png" alt="" width="54" height="54"><span>聚焦</span><small>轻盈而清晰</small></button>
+<button class="style-option" data-style="jellyfish" aria-pressed="false"><img src="../assets/styles/jellyfish-preview.png" alt="" width="54" height="54"><span>水母</span><small>柔软的回声</small></button>
+<button class="style-option" data-style="tiger" aria-pressed="false"><img src="../assets/styles/tiger-preview.png" alt="" width="54" height="54"><span>小虎</span><small>一点小勇气</small></button>
+<button class="style-option" data-style="starlight" aria-pressed="false"><img src="../assets/styles/starlight-preview.png" alt="" width="54" height="54"><span>星光</span><small>落下一颗光</small></button>
+</div>
+<p class="footnote">触点图案保留原创配色；多指分色作用于轨迹与触点外环。浏览器内 1 pt 以 1 CSS px 近似展示。</p>
+</section>
+<div class="privacy-note"><span>◎</span><p>试画只发生在这里。<br><small>不读取真实 App、不上传 GIF、不采集触摸记录。录屏时请避开密码及敏感操作。</small></p></div>
+</div>
+<div class="options-column">
+<section class="card" aria-labelledby="preset-title"><div class="section-heading"><div><span class="eyebrow">ONE TAP, YOUR RHYTHM</span><h2 id="preset-title">选一个场景，马上开始</h2></div><button class="text-button" id="save">保存当前</button></div><div class="preset-picker" role="group" aria-label="场景预设"><button data-preset="tutorial"><span>☷</span>教程</button><button data-preset="game"><span>◇</span>游戏</button><button data-preset="minimal"><span>○</span>极简</button></div><p id="presetDescription" class="footnote">当前：自定义 · 0.35s 拖尾 / 3.5pt / 35%</p><button id="restore" class="restore" hidden>恢复本浏览器保存的样式 ↺</button></section>
+<section class="card" aria-labelledby="gif-title"><div class="section-heading"><div><span class="eyebrow">A LITTLE MORE YOU</span><h2 id="gif-title">让触点，再生动一点</h2></div><label class="upload-button" for="gifFile">＋ 添加 GIF</label><input type="file" id="gifFile" accept="image/gif,.gif" hidden></div>
+<div class="gif-library"><button class="gif-tile" id="gifSample" aria-pressed="false"><img src="../assets/gif/orbit-star.gif" alt="原创轨道星动画" width="52" height="52"><span>轨道星</span><small>原创 · 16 帧</small></button><button class="gif-tile uploaded" id="gifCustom" hidden aria-pressed="false"><canvas id="uploadThumb" width="72" height="72"></canvas><span id="gifCustomName">我的 GIF</span><small>仅本页内存</small></button><div class="gif-library-copy"><label class="inline-check"><input type="checkbox" id="useGif"> 使用 GIF 替换触点</label><p>内置「轨道星」或添加自己的动画。<br>离开页面后，上传素材不会保留。</p><button id="removeGif" class="text-button" hidden>移除已添加 GIF</button></div></div>
+<div class="range-row"><label for="gifSize">GIF / 触点大小</label><output id="gifSizeValue" for="gifSize">33 pt</output><input id="gifSize" type="range" min="18" max="72" step="1" value="33"></div>
+<div class="range-row"><label for="gifSpeed">动画播放速度</label><output id="gifSpeedValue" for="gifSpeed">0.8×</output><input id="gifSpeed" type="range" min="0.25" max="2" step="0.05" value="0.8"></div>
+<div class="segmented" role="group" aria-label="触点素材位置"><button data-position="above" aria-pressed="false">触点上方</button><button class="selected" data-position="center" aria-pressed="true">触点居中</button></div><p id="gifInfo" class="footnote">GIF 支持本地解码逐帧调速；最大 4 MB、1024×1024、180 帧，另限 3000 万帧像素。静态触点不受速度影响。</p></section>
+<section class="card" aria-labelledby="caption-title"><div class="row"><div><h2 id="caption-title">手势字幕</h2><small>在试画区标记轻点、长按、拖动与多指</small></div><label class="switch"><input type="checkbox" id="captions"><span></span></label></div></section>
+<section class="card" aria-labelledby="color-title"><div class="section-heading"><h2 id="color-title">轨迹颜色</h2><span id="colorName" class="muted">跟随主题</span></div><div class="colors" role="group" aria-label="轨迹颜色"><button data-color="#7954d4" data-name="跟随主题" class="color selected theme-color" style="--swatch:#7954d4" aria-label="跟随紫色主题" aria-pressed="true">✦</button><button data-color="#2786dc" data-name="晴空蓝" class="color" style="--swatch:#2786dc" aria-label="晴空蓝" aria-pressed="false"></button><button data-color="#ef9548" data-name="杏橙" class="color" style="--swatch:#ef9548" aria-label="杏橙" aria-pressed="false"></button><button data-color="#9a73e6" data-name="薰衣草" class="color" style="--swatch:#9a73e6" aria-label="薰衣草" aria-pressed="false"></button><button data-color="#27a48b" data-name="薄荷绿" class="color" style="--swatch:#27a48b" aria-label="薄荷绿" aria-pressed="false"></button><button data-color="#de6396" data-name="莓粉" class="color" style="--swatch:#de6396" aria-label="莓粉" aria-pressed="false"></button><button data-color="#42586d" data-name="墨蓝" class="color" style="--swatch:#42586d" aria-label="墨蓝" aria-pressed="false"></button></div><div class="divider"></div><div class="row"><div><label for="multiColor">多指分色</label><small>每根手指一个颜色，复杂操作也清楚</small></div><label class="switch"><input id="multiColor" type="checkbox"><span></span></label></div></section>
+<section class="card" aria-labelledby="trail-title"><div class="section-heading"><h2 id="trail-title">让轨迹，恰到好处</h2><button class="quiet-button" id="reset">还原</button></div><div class="range-row"><label for="duration">拖尾时长</label><output id="durationValue" for="duration">0.35 s</output><input id="duration" type="range" min="0.05" max="1.5" step="0.05" value="0.35"></div><div class="range-row"><label for="width">线条粗细</label><output id="widthValue" for="width">3.5 pt</output><input id="width" type="range" min="1" max="12" step="0.5" value="3.5"></div><div class="range-row last"><label for="opacity">不透明度</label><output id="opacityValue" for="opacity">35%</output><input id="opacity" type="range" min="10" max="100" step="1" value="35"></div></section>
+<div class="bottom-note"><strong>关于这个预览</strong><p>本页用于审阅视觉与交互。系统录屏检测、应用过滤和全局触摸注入都由真实插件实现，网页不会连接这些能力。预设、字幕与 GIF 调速仅代表预览行为，不是兼容性或性能承诺。</p></div>
+</div>
+</main>
+<footer><span>鹏の触摸轨迹 · 原创设计 / Pgg</span><span>让表达，跟上指尖。</span><a href="../docs/LICENSE-assets.md">素材与许可 ↗</a></footer>
+</div>
+<dialog id="blacklistDialog"><div class="dialog-header"><div><span class="eyebrow">SIMULATED BLACKLIST</span><h2>应用黑名单</h2></div><button id="blacklistClose" class="quiet-button" aria-label="关闭黑名单">✕</button></div><p class="footnote">这里只提供模拟应用，不读取设备安装列表。勾选「试画区」可观察过滤状态。</p><label class="blacklist-item"><span><strong>试画区 · 当前模拟应用</strong><small>com.example.canvas</small></span><input class="blacklist-choice" data-app="com.example.canvas" type="checkbox"></label><label class="blacklist-item"><span><strong>密码管理 · 示例</strong><small>com.example.passwords</small></span><input class="blacklist-choice" data-app="com.example.passwords" type="checkbox"></label><label class="blacklist-item"><span><strong>支付应用 · 示例</strong><small>com.example.wallet</small></span><input class="blacklist-choice" data-app="com.example.wallet" type="checkbox"></label><button id="blacklistDone" class="purple-button dialog-done">完成</button></dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="gif-decoder.js"></script><script src="app.js"></script>
+</body></html>

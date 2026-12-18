@@ -1,0 +1,84 @@
+name: Candidate dual-package build
+on:
+  push:
+    branches: [feature/pgg-touch-trail-beta1]
+    paths:
+      - 'PengTouchTrail/**'
+      - '.github/workflows/build-touchtrail.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: touchtrail-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source and resource contracts
+        working-directory: PengTouchTrail
+        run: python3 scripts/verify-source.py
+      - name: Verify checker rejects malformed packages
+        working-directory: PengTouchTrail
+        run: |
+          python3 scripts/test-package-checker.py
+          python3 -O scripts/test-package-checker.py
+          python3 scripts/test-package-resources.py
+          python3 -O scripts/test-package-resources.py
+          python3 scripts/test-native-contracts.py
+          python3 -O scripts/test-native-contracts.py
+      - name: Preview JavaScript syntax
+        working-directory: PengTouchTrail
+        run: |
+          node --check preview/app.js
+          node --check preview/gif-decoder.js
+  package:
+    needs: source
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [rootless, roothide]
+    env:
+      THEOS: ${{ github.workspace }}/theos-roothide
+      THEOS_PACKAGE_SCHEME: ${{ matrix.scheme }}
+      FINALPACKAGE: 1
+      SDKVERSION: '16.5'
+      HOMEBREW_NO_AUTO_UPDATE: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - uses: actions/checkout@v4
+        with:
+          repository: roothide/theos
+          ref: d4826f4e54127cfe1de88103b69b92107591c05b
+          path: theos-roothide
+          submodules: recursive
+      - name: Install signing tools and SDK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          brew install ldid xz
+          "$THEOS/bin/install-sdk" iPhoneOS16.5
+      - name: Compile, link, sign and package
+        working-directory: source/PengTouchTrail
+        run: make clean package
+      - name: Inspect exact output
+        working-directory: source/PengTouchTrail
+        run: |
+          python3 -c "import pathlib; p=list(pathlib.Path('packages').glob('*.deb')); assert len(p)==1, p"
+          for deb in packages/*.deb; do
+            python3 scripts/check-package.py "$deb" --scheme "$THEOS_PACKAGE_SCHEME" --output "packages/verification.json"
+          done
+          shasum -a 256 packages/*.deb > packages/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PggTouchTrail-${{ matrix.scheme }}
+          path: |
+            source/PengTouchTrail/packages/*.deb
+            source/PengTouchTrail/packages/verification.json
+            source/PengTouchTrail/packages/SHA256SUMS.txt
+          if-no-files-found: error

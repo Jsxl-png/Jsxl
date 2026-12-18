@@ -1,0 +1,31 @@
+{
+  "repository": "https://github.com/owngoal-dev/Touch-Viz",
+  "commit": "1b536314d4b10fbb7949f0a532671c6c0c98a29e",
+  "note": "Selected reference text only, not a full checkout; original file headers preserved. These files are not compiled.",
+  "files": [
+    {
+      "path": "LICENSE",
+      "git_blob_sha1": "d3661c7426a5254f3e92f5c60f3244c682d00255",
+      "sha256": "0aaf42b39b2ff3b5854e179ee7e38c0ce93d2ec5d03a5784e79a97963503da5e",
+      "size": 1076
+    },
+    {
+      "path": "TouchViz.xm",
+      "git_blob_sha1": "db011e0c0d0a93956e7a7c8c125bdaed5dc89331",
+      "sha256": "b49ed61c7932cc592399884d017e8cb959ed237f3f311d8920eb9ad5e3e92020",
+      "size": 15424
+    },
+    {
+      "path": "LNTouchVisualizer/Private/LNTouchVisualizerWindow.m",
+      "git_blob_sha1": "814ee0b461cf87ab8be4fc4045e765d878443b00",
+      "sha256": "91a74ebbee8c3071b1696a9d8a8fc4150d1caf986245d0ab9872e1ad5e9d4bab",
+      "size": 18710
+    },
+    {
+      "path": "LNTouchVisualizer/Private/LNOverlayVisualizerWindow.m",
+      "git_blob_sha1": "95eb18e7ff621990453bbb9d611658abd593772d",
+      "sha256": "3f05cda9c0030916d92bf298d4a1c051042f472b30781d174e2b6ea15bc43a05",
+      "size": 1541
+    }
+  ]
+}

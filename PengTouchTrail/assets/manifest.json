@@ -1,0 +1,603 @@
+{
+  "schemaVersion": 1,
+  "displayName": "鹏の触摸轨迹",
+  "author": "Pgg",
+  "target": {
+    "minimumIOS": "15.0",
+    "maximumIOS": "17.3.1",
+    "devices": [
+      "iPhone",
+      "iPad"
+    ],
+    "architectures": [
+      "arm64",
+      "arm64e"
+    ],
+    "verification": "Target only; not a claim that all devices or jailbreaks have been tested"
+  },
+  "license": "docs/LICENSE-assets.md",
+  "defaults": {
+    "style": "focus",
+    "sizePt": 33,
+    "gifSpeed": 0.8,
+    "position": "center",
+    "trailSeconds": 0.35,
+    "lineWidthPt": 3.5,
+    "opacity": 0.35,
+    "color": "#7954D4",
+    "multiColor": false
+  },
+  "runtimeStyles": {
+    "focus": "assets/styles/focus.png",
+    "jellyfish": "assets/styles/jellyfish.png",
+    "tiger": "assets/styles/tiger.png",
+    "starlight": "assets/styles/starlight.png"
+  },
+  "gifSprite": {
+    "path": "assets/gif/orbit-star-spritesheet.png",
+    "frameWidth": 99,
+    "frameHeight": 99,
+    "frameCount": 16,
+    "frameDurationMs": 80,
+    "layout": "horizontal-left-to-right"
+  },
+  "assets": [
+    {
+      "path": "assets/gif/orbit-star-spritesheet.png",
+      "bytes": 18659,
+      "sha256": "dc2bdad097d516c6c59dbeb3de04d845da137303d9fc9637df763c22061f34ee",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 1584,
+      "height": 99,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "assets/gif/orbit-star.gif",
+      "bytes": 22927,
+      "sha256": "5e545e3457a69dd0861ffe1a03cbef352f89df73e43a55cb393ba359909d9fe6",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 99,
+      "height": 99,
+      "mode": "P",
+      "frames": 16,
+      "frameDurationMs": 80,
+      "loop": 0,
+      "transparency": "indexed"
+    },
+    {
+      "path": "assets/icons/icon.png",
+      "bytes": 3103,
+      "sha256": "91d5ff70ad8d9817e40fb382be041217c7a68e2fcb4d8a6c8a566b2a524edd8f",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 60,
+      "height": 60,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 60,
+      "scale": 1
+    },
+    {
+      "path": "assets/icons/icon@2x.png",
+      "bytes": 7365,
+      "sha256": "29009b2796b9756a1b072f514ce314630184933e7d239205e849df29e8e16252",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 120,
+      "height": 120,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 60,
+      "scale": 2
+    },
+    {
+      "path": "assets/icons/icon@3x.png",
+      "bytes": 12102,
+      "sha256": "62e787d85f6338485608a44a38bf64166f4baa5bc1c062c9e05d0e1fe08a0aa5",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 180,
+      "height": 180,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 60,
+      "scale": 3
+    },
+    {
+      "path": "assets/icons/settings-icon.png",
+      "bytes": 1279,
+      "sha256": "955caa1f8ca32d27df6f89bd8cdbe44b6f00932fb6900db9dec7d9bea3b8c88c",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 29,
+      "height": 29,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 29,
+      "scale": 1
+    },
+    {
+      "path": "assets/icons/settings-icon@2x.png",
+      "bytes": 3015,
+      "sha256": "e23cb8ad50e5bb6436ea5b7c8e1422713d638988377dd258b123d4c2a7bf7fc0",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 58,
+      "height": 58,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 29,
+      "scale": 2
+    },
+    {
+      "path": "assets/icons/settings-icon@3x.png",
+      "bytes": 4884,
+      "sha256": "ec9a90609d9b6ff6c18c46613cbb0d4c4e55dc71ed61575918ab7d55986cb441",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 87,
+      "height": 87,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "pointSize": 29,
+      "scale": 3
+    },
+    {
+      "path": "assets/source/brand-icon.svg",
+      "bytes": 1400,
+      "sha256": "712342334a160cba5a45e9ba1f6f4a6f0b4d351d4ff02b3139d3d692983ad4bb",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/draw_artwork.py",
+      "bytes": 8011,
+      "sha256": "aa2bf8570036514d657d07a799c0da17e67c26a00c9727e7df19a7b536c2cc0c",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/focus.svg",
+      "bytes": 698,
+      "sha256": "4524eee0f088082d4b9be640ef54bf96df81103845fcd14e3e2eaf3f87629dbd",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/inventory_assets.py",
+      "bytes": 3758,
+      "sha256": "a2045b2bf784893ff5c10d93347d178181fc058c8948a532e96057577e839b5e",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/jellyfish.svg",
+      "bytes": 1308,
+      "sha256": "5456878ec7616a5c15f0fe04a671af9e771e162d9815521f13061fba29b9a845",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/starlight.svg",
+      "bytes": 692,
+      "sha256": "fdbf4d2b979a8e67b41571d72e1b70ae2d1c2edf8ad46b9de95b88275bd2dce4",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/source/tiger.svg",
+      "bytes": 1300,
+      "sha256": "4655108c027804aee35f56e5115a721f178e6173d4f240ab79d5a6fff85fea47",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/store/.goutputstream-TYVS03",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg"
+    },
+    {
+      "path": "assets/store/marketplace-icon-1024.png",
+      "bytes": 117429,
+      "sha256": "6b57114b28a0cb669435fe478162267bb05aa848345dc9a95e5b5983c2b435ac",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ]
+    },
+    {
+      "path": "assets/store/original-artwork-sheet.png",
+      "bytes": 86224,
+      "sha256": "ef5f215d8dbab56ddf2a9de98bc9f2b95392c2cf10fc8627799ef12758eb3468",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 1200,
+      "height": 420,
+      "mode": "RGB",
+      "alphaExtrema": null
+    },
+    {
+      "path": "assets/styles/focus-preview.png",
+      "bytes": 18214,
+      "sha256": "8ab0911815984afec2cb9b31c60a1c18aea3182b99357ae500c80ea85f1667a5",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": false,
+      "pointSize": 33,
+      "scale": null,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/focus.png",
+      "bytes": 1688,
+      "sha256": "e933c8fdcff4c493d061586167eb81298cebe8df2c1700d642c93b93577d61c8",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 33,
+      "height": 33,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 1,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/focus@2x.png",
+      "bytes": 3876,
+      "sha256": "3d806ad6c87c55c6397add1eefeecad868990a90d65320794d4483a100d50b86",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 2,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/focus@3x.png",
+      "bytes": 6236,
+      "sha256": "77e9ef828861133b69b6eb0de89e436195eb892fe08a93649a9be9e7ee5614ae",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 99,
+      "height": 99,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 3,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/jellyfish-preview.png",
+      "bytes": 18275,
+      "sha256": "14f0110cd9e3e2d6b7c53f8894bd37580482677a2f9ca5f17860be0166e1eef4",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": false,
+      "pointSize": 33,
+      "scale": null,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/jellyfish.png",
+      "bytes": 1647,
+      "sha256": "db634947f4d9c633859e8c59b083b4f7374dbb4bcbb9d0b7aeee5591b3a8c4b2",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 33,
+      "height": 33,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 1,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/jellyfish@2x.png",
+      "bytes": 3952,
+      "sha256": "2269d1129cdc7b6d9507c2bb4bc2f50abacfeec3f491a68739ef97c2f651ba6f",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 2,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/jellyfish@3x.png",
+      "bytes": 6420,
+      "sha256": "b38f073f83ce4c76cbcf7454db63fd4999df3ea00c214f847e955e3ab19d8c1a",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 99,
+      "height": 99,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 3,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/starlight-preview.png",
+      "bytes": 16778,
+      "sha256": "1b41ca3e660b29ff0d56db0da2568f5705c4e0c6cb10e712d8820d65c8714c85",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": false,
+      "pointSize": 33,
+      "scale": null,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/starlight.png",
+      "bytes": 1577,
+      "sha256": "3fa96d46fca7679eb6bbb1fc490a3e41988d4ea28db7adb8eed8c8b340af4e44",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 33,
+      "height": 33,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 1,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/starlight@2x.png",
+      "bytes": 3755,
+      "sha256": "093f4abf38f88be4fa0b73f048c621c4950136d07d242b92a70d87e8c6ec775e",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 2,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/starlight@3x.png",
+      "bytes": 6055,
+      "sha256": "cff7de69f34772ea1e8a659c07e02d4bc4393bdfc1718bf0c8a599b52afda2cf",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 99,
+      "height": 99,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 3,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/tiger-preview.png",
+      "bytes": 15943,
+      "sha256": "09894be8c647710a7630b326d34539c96918f5cb2f93200e7cc6ab2797c31391",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 256,
+      "height": 256,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": false,
+      "pointSize": 33,
+      "scale": null,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/tiger.png",
+      "bytes": 1852,
+      "sha256": "4a4fb535fb41433bfa6ed46e19fc7ad74fffde21515c2df72b7afc9b7061c718",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 33,
+      "height": 33,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 1,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/tiger@2x.png",
+      "bytes": 4187,
+      "sha256": "ed27ff781c5056071bc5d4115d024ec6dec5fa8e871ebdff52deccedebd1e108",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 66,
+      "height": 66,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 2,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    },
+    {
+      "path": "assets/styles/tiger@3x.png",
+      "bytes": 6599,
+      "sha256": "6c176766379d00076d8f07974dc585e127d610bc11616ca21f1445729a459e6f",
+      "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
+      "authorCredit": "Pgg",
+      "width": 99,
+      "height": 99,
+      "mode": "RGBA",
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "runtime": true,
+      "pointSize": 33,
+      "scale": 3,
+      "anchor": [
+        0.5,
+        0.5
+      ],
+      "tint": "preserve original colors; per-pointer color belongs to outline and trail"
+    }
+  ]
+}

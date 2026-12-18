@@ -1,0 +1,90 @@
+Alpine clang version 16.0.6
+Target: aarch64-alpine-linux-musl
+Thread model: posix
+InstalledDir: /usr/bin
+Configuration file: /etc/clang16/aarch64-alpine-linux-musl.cfg
+SDK=/root/ic011-sdk
+Deployment target=iOS 15.0
+ARC=YES; -Wall -Wextra -Werror -Wstrict-prototypes -Werror=unguarded-availability
+
+$ clang-16 -target arm64-apple-ios15.0 -isysroot /root/ic011-sdk -fobjc-arc -fblocks -O2 -fno-common -Wall -Wextra -Werror -Wstrict-prototypes -Werror=unguarded-availability -c PGTPrefsController.m -o build/arm64/PGTPrefsController.o
+PASS: arm64/PGTPrefsController.o (0 warnings, 0 errors)
+
+File: /var/minis/workspace/tracecue/repo/prefs/build/arm64/PGTPrefsController.o
+Format: Mach-O arm64
+Arch: aarch64
+AddressSize: 64bit
+MachHeader {
+  Magic: Magic64 (0xFEEDFACF)
+  CpuType: Arm64 (0x100000C)
+  CpuSubType: CPU_SUBTYPE_ARM64_ALL (0x0)
+  FileType: Relocatable (0x1)
+  NumOfLoadCommands: 5
+  SizeOfLoadCommands: 1896
+  Flags [ (0x2000)
+    MH_SUBSECTIONS_VIA_SYMBOLS (0x2000)
+  ]
+  Reserved: 0x0
+}
+
+$ clang-16 -target arm64-apple-ios15.0 -isysroot /root/ic011-sdk -fobjc-arc -fblocks -O2 -fno-common -Wall -Wextra -Werror -Wstrict-prototypes -Werror=unguarded-availability -c PGTPrefsSupport.m -o build/arm64/PGTPrefsSupport.o
+PASS: arm64/PGTPrefsSupport.o (0 warnings, 0 errors)
+
+File: /var/minis/workspace/tracecue/repo/prefs/build/arm64/PGTPrefsSupport.o
+Format: Mach-O arm64
+Arch: aarch64
+AddressSize: 64bit
+MachHeader {
+  Magic: Magic64 (0xFEEDFACF)
+  CpuType: Arm64 (0x100000C)
+  CpuSubType: CPU_SUBTYPE_ARM64_ALL (0x0)
+  FileType: Relocatable (0x1)
+  NumOfLoadCommands: 5
+  SizeOfLoadCommands: 1816
+  Flags [ (0x2000)
+    MH_SUBSECTIONS_VIA_SYMBOLS (0x2000)
+  ]
+  Reserved: 0x0
+}
+
+$ clang-16 -target arm64e-apple-ios15.0 -isysroot /root/ic011-sdk -fobjc-arc -fblocks -O2 -fno-common -Wall -Wextra -Werror -Wstrict-prototypes -Werror=unguarded-availability -c PGTPrefsController.m -o build/arm64e/PGTPrefsController.o
+PASS: arm64e/PGTPrefsController.o (0 warnings, 0 errors)
+
+File: /var/minis/workspace/tracecue/repo/prefs/build/arm64e/PGTPrefsController.o
+Format: Mach-O arm64
+Arch: aarch64
+AddressSize: 64bit
+MachHeader {
+  Magic: Magic64 (0xFEEDFACF)
+  CpuType: Arm64 (0x100000C)
+  CpuSubType: CPU_SUBTYPE_ARM64E (0x2)
+  FileType: Relocatable (0x1)
+  NumOfLoadCommands: 5
+  SizeOfLoadCommands: 1896
+  Flags [ (0x2000)
+    MH_SUBSECTIONS_VIA_SYMBOLS (0x2000)
+  ]
+  Reserved: 0x0
+}
+
+$ clang-16 -target arm64e-apple-ios15.0 -isysroot /root/ic011-sdk -fobjc-arc -fblocks -O2 -fno-common -Wall -Wextra -Werror -Wstrict-prototypes -Werror=unguarded-availability -c PGTPrefsSupport.m -o build/arm64e/PGTPrefsSupport.o
+PASS: arm64e/PGTPrefsSupport.o (0 warnings, 0 errors)
+
+File: /var/minis/workspace/tracecue/repo/prefs/build/arm64e/PGTPrefsSupport.o
+Format: Mach-O arm64
+Arch: aarch64
+AddressSize: 64bit
+MachHeader {
+  Magic: Magic64 (0xFEEDFACF)
+  CpuType: Arm64 (0x100000C)
+  CpuSubType: CPU_SUBTYPE_ARM64E (0x2)
+  FileType: Relocatable (0x1)
+  NumOfLoadCommands: 5
+  SizeOfLoadCommands: 1816
+  Flags [ (0x2000)
+    MH_SUBSECTIONS_VIA_SYMBOLS (0x2000)
+  ]
+  Reserved: 0x0
+}
+
+ALL FOUR STRICT OBJECT COMPILES PASSED. No link/device tests claimed.

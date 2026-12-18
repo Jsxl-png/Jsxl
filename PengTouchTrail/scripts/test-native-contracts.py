@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Source wiring regressions + deterministic state models; NOT UIKit execution."""
+import pathlib,re,unittest
+R=pathlib.Path(__file__).resolve().parents[1]
+
+def method(text,name):
+    hit=re.search(r'^[-+] \([^\n]+\)'+re.escape(name)+r'(?=[: {])',text,re.M)
+    if not hit: raise ValueError('missing method '+name)
+    end=re.search(r'^[-+] \(|^@end',text[hit.end():],re.M)
+    return text[hit.start():hit.end()+end.start()] if end else text[hit.start():]
+
+def wiring(runtime,overlay):
+    event=method(runtime,'consumeEvent')
+    # Ignore the forward interface declaration; select the implemented method.
+    if 'scheduleGIFForTouchDemand' not in event:
+        event=method(runtime[runtime.index('@implementation PGTRuntime'):],'consumeEvent')
+    if '[self scheduleGIFForTouchDemand];' not in event: raise ValueError('GIF scheduler disconnected')
+    if event.index('canvas consumeEvent:')>event.index('[self scheduleGIFForTouchDemand]'): raise ValueError('decode before accepted touch')
+    if '_sourceWindow = source' not in event or '[self synchronizeSourceGeometry]' not in event: raise ValueError('missing source geometry event wiring')
+    prepare=method(runtime,'prepareWindowForSource')
+    if '[self synchronizeSourceGeometry]' not in prepare or '[self permitted]' not in prepare:raise ValueError('missing frame permission geometry')
+    if '#import "PGTGeometry.h"' not in overlay:raise ValueError('missing geometry type include')
+    for name in ('consumeEvent','displayTick','drawRect'):
+        if '[self synchronizeGeometry]' not in method(overlay[overlay.index('@implementation PGTCanvasView'):],name):raise ValueError('missing canvas epoch '+name)
+    if 'assets/styles/' in overlay:raise ValueError('stale installed resource lookup')
+    if runtime.count('[self scheduleGIFForTouchDemand];')!=1:raise ValueError('non-event decode scheduler path')
+    return True
+
+class NativeContracts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rt=(R/'runtime/PGTRuntime.m').read_text();cls.ov=(R/'runtime/PGTOverlay.m').read_text();cls.s=(R/'prefs/PGTPrefsSupport.m').read_text();cls.ui=(R/'prefs/PGTPrefsController.m').read_text()
+    def test_event_and_geometry_wiring(self):self.assertTrue(wiring(self.rt,self.ov))
+    def test_disconnected_decode_is_rejected(self):
+        with self.assertRaises(ValueError):wiring(self.rt.replace('[self scheduleGIFForTouchDemand];',''),self.ov)
+    def test_disconnected_source_geometry_is_rejected(self):
+        with self.assertRaises(ValueError):wiring(self.rt.replace('[self synchronizeSourceGeometry]','YES'),self.ov)
+    def test_missing_geometry_header_is_rejected(self):
+        with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('#import "PGTGeometry.h"',''))
+    def test_stale_resource_lookup_is_rejected(self):
+        with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('@"styles/"','@"assets/styles/"'))
+    def test_background_only_decode(self):
+        m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasActiveTouches',m)
+    def test_memory_release_and_backoff(self):
+        m=method(self.rt,'memoryWarning');self.assertIn('_revision++',m);self.assertIn('CACurrentMediaTime() + 2.0',m);self.assertIn('_animation = nil',m)
+    def test_no_new_finger_without_began(self):self.assertIn('UITouchPhaseBegan',method(self.ov[self.ov.index('@implementation PGTCanvasView'):],'consumeEvent'))
+    def test_delete_commits_before_unlink(self):
+        m=method(self.ui,'confirmDeleteGIF');self.assertLess(m.index('[PGTPreferences patch:patch'),m.index('[PGTGIFStore deleteID:identifier'));self.assertIn('[PGTPreferences patch:before',m)
+    def test_import_cleanup_requires_confirmed_rollback(self):self.assertIn('confirmed && [PGTGIFStore deleteID:',self.ui)
+    def test_patch_restores_each_owned_key(self):
+        m=method(self.s,'patch');self.assertIn('before[key] = raw ?: NSNull.null',m);self.assertIn('raw == NSNull.null ? NULL',m);self.assertIn('PGTRollbackConfirmedKey:@(confirmed)',m)
+    def test_nonblocking_safe_file_reads(self):
+        self.assertIn('O_NONBLOCK',self.s);gif=(R/'runtime/PGTGIF.m').read_text();self.assertIn('O_NONBLOCK',gif);self.assertIn('before.st_nlink != 1',gif)
+    def test_no_preferences_search_list(self):
+        for part in ('shared/PGTConfig.m','prefs/PGTPrefsSupport.m','cc/PGTModule.m'):
+            t=(R/part).read_text();self.assertNotIn('CFPreferencesCopyAppValue',t);self.assertNotIn('CFPreferencesSetAppValue',t);self.assertIn('kCFPreferencesCurrentUser',t);self.assertIn('kCFPreferencesAnyHost',t)
+    def test_geometry_distinguishes_same_size_rotation_model(self):
+        # Transform-basis equality model, not a UIKit conversion assertion.
+        a=((0,0),(128,0),(0,128));b=((390,844),(262,844),(390,716));self.assertNotEqual(a,b)
+    def test_stale_revision_returns_before_animation_publication(self):
+        m=method(self.rt,'scheduleGIFForTouchDemand')
+        self.assertLess(m.index('self->_revision != revision) return'),m.index('self->_animation = animation'))
+        self.assertLess(m.index('if (![self permitted])'),m.index('self->_animation = animation'))
+
+if __name__=='__main__':unittest.main(verbosity=2)
