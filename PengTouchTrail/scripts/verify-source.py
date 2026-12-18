@@ -23,7 +23,7 @@ for name in ('prefs','cc'):
     require('TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks' in makefile,'explicit private framework SDK path '+name)
     require('PRIVATE_FRAMEWORKS =' in makefile,'private framework link '+name)
 workflow=(r.parent/'.github/workflows/build-touchtrail.yml').read_text()
-require('sudo -E env -u SUDO_COMMAND make clean package' in workflow and 'sudo chown -R' in workflow,'root-owned Debian package build')
+require('make clean all stage' in workflow and 'sudo chown -R 0:0 .theos/_' in workflow and 'sudo -E env -u SUDO_COMMAND make package' in workflow and 'sudo chown -R' in workflow,'root-owned Debian package build')
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
     data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
     if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')
