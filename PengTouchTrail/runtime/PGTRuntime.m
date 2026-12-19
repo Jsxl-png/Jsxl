@@ -223,8 +223,9 @@ static NSBundle *PGTAssetsBundle(void) {
     _animation = nil;
     [_window.canvas publishAnimation:nil];
     // Release large decoded frames, not the small accepted touch/path state.
-    // While memory recovery waits for the next real event, focus remains a safe
-    // visual fallback. Privacy loss still immediately clears everything.
+    // While media recovery waits for the next real event, only trail/ring remain;
+    // never display an unrelated built-in image for the selected GIF/PNG.
+    // Privacy loss still immediately clears everything.
     if (![self permitted]) [self hideAndClear];
 }
 - (void)reloadConfiguration {
@@ -280,8 +281,8 @@ static NSBundle *PGTAssetsBundle(void) {
                     [self hideAndClear];
                     return;
                 }
-                self->_gifDirty = NO; // Failure is focus, not a retry loop.
-                self->_animation = animation; // nil means focus, not a previous GIF.
+                self->_gifDirty = NO; // Failure does not start a retry loop or change selection.
+                self->_animation = animation; // nil never shows a previous GIF or unrelated built-in art.
                 [self->_window.canvas publishAnimation:animation];
                 [self refreshGate];
             });

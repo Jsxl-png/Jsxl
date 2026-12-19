@@ -150,7 +150,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     _animation = nil;
     NSString *style = configuration.values[@"Style"];
     if (![@[@"focus", @"jellyfish", @"tiger", @"starlight"] containsObject:style]) style = @"focus";
-    _styleImage = PGTVisualArtwork(bundle, style);
+    _styleImage = [configuration.values[@"Style"] isEqualToString:@"gif"] ? nil : PGTVisualArtwork(bundle, style);
     [self setNeedsDisplay];
 }
 - (void)publishAnimation:(PGTGIFAnimation *)animation {

@@ -21,11 +21,11 @@ require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecuta
 cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
 require(cc['NSPrincipalClass']=='PGTModule','control center principal')
 cc_make=(r/'cc/Makefile').read_text();cc_source=(r/'cc/PGTModule.m').read_text()
-require('settings-icon.png' in cc_make and 'settings-icon@2x.png' in cc_make and 'settings-icon@3x.png' in cc_make,'Control Center brand icon resources staged')
-require('imageNamed:@"settings-icon" inBundle:bundle' in cc_source and 'UIImageRenderingModeAlwaysOriginal' in cc_source,'Control Center uses full-colour Settings brand icon')
-for scale,extent in (('',29),('@2x',58),('@3x',87)):
-    name='settings-icon'+scale+'.png'; data=(r/'assets/icons'/name).read_bytes()
-    require(data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(extent,extent),'Control Center brand icon resource '+name)
+require('UIGraphicsBeginImageContextWithOptions(CGSizeMake(24,24)' in cc_source and 'UIImageRenderingModeAlwaysTemplate' in cc_source,'Control Center uses first-version template icon')
+for primitive in ('CGPointMake(3,17)', 'CGPointMake(10,16) controlPoint1:CGPointMake(7,22) controlPoint2:CGPointMake(8,22)', 'CGPointMake(19,6) controlPoint1:CGPointMake(12,7) controlPoint2:CGPointMake(12,5)', 'CGRectMake(15,2,8,8)'):
+    require(primitive in cc_source,'first-version CC glyph primitive '+primitive)
+require('settings-icon.png' in cc_make and 'settings-icon@2x.png' in cc_make and 'settings-icon@3x.png' in cc_make,'Control Center Settings-list brand icons staged')
+require(cc.get('CFBundleIconFile')=='settings-icon.png' and cc.get('CFBundleIconFiles')==['settings-icon'],'Control Center Settings-list brand icon metadata')
 for name in ('prefs','cc'):
     makefile=(r/name/'Makefile').read_text()
     require('TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks' in makefile,'explicit private framework SDK path '+name)
@@ -39,6 +39,8 @@ for scale,extent in (('',29),('@2x',58),('@3x',87)):
 for source,needle in ((r/'prefs/PGTPrefsController.m','loadFileRepresentationForTypeIdentifier'),(r/'prefs/PGTPrefsController.m','UIColorPickerViewController'),(r/'prefs/PGTPrefsSupport.m','PGTNormalizeImport'),(r/'runtime/PGTOverlay.m','PGTVisualArtwork(bundle, style)'),(r/'runtime/PGTRuntime.m','[_window.canvas synchronizeGeometry]')):
     require(needle in source.read_text(),'feature wiring '+needle)
 require('PGTMaterialExtentValid' in (r/'shared/PGTMediaRules.h').read_text(),'shared media bounds')
+embedded=subprocess.run([sys.executable,str(r/'scripts/generate-builtin-artwork.py'),'--check'],capture_output=True,text=True)
+require(embedded.returncode==0,'embedded original theme assets match source PNGs')
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):
     data=(r/p).read_bytes();require(data[:8]==b'\x89PNG\r\n\x1a\n','PNG signature '+p);w,h=struct.unpack_from('>II',data,16);require(0<w<=2048 and 0<h<=2048,'PNG limits '+p)
     if 'marketplace' in p:require((w,h)==(1024,1024),'marketplace exact 1024')

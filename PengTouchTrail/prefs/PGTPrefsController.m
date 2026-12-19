@@ -128,6 +128,8 @@ static void PGTError(UIViewController *controller, NSError *error) {
 @property(nonatomic) BOOL gifSelectionValidationActive;
 @property(nonatomic) NSUInteger importGeneration;
 @property(atomic) NSUInteger selectionGeneration;
+@property(nonatomic) NSUInteger pendingStyleSlotGeneration;
+@property(nonatomic) NSMutableDictionary<NSString *, id> *pendingStyleSlotOverrides;
 @property(nonatomic) UIViewController *importPicker;
 @property(nonatomic) BOOL importPickerDismissalCompleted;
 @property(nonatomic) BOOL importResultReady;
@@ -151,8 +153,31 @@ static void PGTError(UIViewController *controller, NSError *error) {
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [PGTPreferences reload]; [self refresh]; }
 - (void)captureChanged:(NSNotification *)notification { (void)notification; [PGTPreferences reload]; [self refresh]; }
 - (BOOL)save:(NSDictionary *)values {
-    if (values[@"GIFSelected"]) self.selectionGeneration++;
-    NSError *error; BOOL ok = [PGTPreferences patch:values error:&error]; if (!ok) PGTError(self,error); [self refresh]; return ok;
+    if (values[@"GIFSelected"] || values[@"Style"]) {
+        self.selectionGeneration++;
+        self.pendingGIFSelectionID = nil;
+        self.pendingStyleSlotGeneration = 0;
+        self.pendingStyleSlotOverrides = nil;
+    }
+    NSError *error; BOOL ok = [PGTPreferences patch:values error:&error];
+    if (!ok) PGTError(self,error);
+    if (ok) {
+        if (self.pendingStyleSlotGeneration && self.pendingStyleSlotGeneration == self.selectionGeneration) {
+            // A slow saved-media validation must not undo a later preset/slider.
+            for (NSString *key in @[@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"HideTouchCircle",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity",@"MaterialOpacity"]) {
+                if (values[key]) self.pendingStyleSlotOverrides[key] = values[key];
+            }
+        }
+        [PGTPreferences reload];
+    }
+    [self refresh]; return ok;
+}
+- (void)selectGlobalStyle:(NSString *)style {
+    if (![style isKindOfClass:NSString.class] || !style.length) return;
+    // The four buttons sit below the local preview, but Style is a shared
+    // CurrentUser/AnyHost preference consumed by SpringBoard through notify.
+    // Persist it first; preview refresh is only the immediate local reflection.
+    [self save:@{@"Style":style}];
 }
 - (UIView *)toggle:(NSString *)key title:(NSString *)title {
     UISwitch *toggle = UISwitch.new; toggle.onTintColor = PGTPurple(); toggle.accessibilityIdentifier = key; toggle.accessibilityLabel = title;
@@ -196,7 +221,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
     NSArray *styleNames = @[PGTText(@"聚焦",@"Focus"),PGTText(@"水母",@"Jellyfish"),PGTText(@"小虎",@"Tiger"),PGTText(@"星光",@"Starlight")];
     for (NSUInteger i=0;i<styleIDs.count;i++) {
         NSString *style = styleIDs[i];
-        UIButton *button = PGTAction(styleNames[i], ^{ [weak save:@{@"Style":style}]; }); button.accessibilityIdentifier = style;
+        UIButton *button = PGTAction(styleNames[i], ^{ [weak selectGlobalStyle:style]; }); button.accessibilityIdentifier = style;
         UIImage *image = PGTAsset(style); UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(42,42)];
         UIButtonConfiguration *config = button.configuration; config.image = [renderer imageWithActions:^(__unused UIGraphicsImageRendererContext *context) { [image drawInRect:CGRectMake(0,0,42,42)]; }]; config.imagePlacement = NSDirectionalRectEdgeTop; config.imagePadding = 8; config.contentInsets = NSDirectionalEdgeInsetsMake(12,0,12,0); button.configuration = config;
         button.layer.cornerRadius = 18; button.layer.borderWidth = 1; [self.styleButtons addObject:button];
@@ -240,7 +265,8 @@ static void PGTError(UIViewController *controller, NSError *error) {
     UILabel *multicolorNote = PGTLabel(PGTText(@"同时触摸时，用不同颜色区分每根手指的触点和轨迹。保留原图案和 GIF 的颜色。",@"Use different colors for simultaneous fingers and trails. Artwork and GIF colors are preserved."),UIFontTextStyleFootnote); multicolorNote.textColor = UIColor.secondaryLabelColor;
     self.customColorButton = PGTAction(PGTText(@"自选颜色 · 网格 / 光谱 / 滑块",@"Custom color · grid / spectrum / sliders"), ^{ [weak chooseTrailColor]; });
     [self.content addArrangedSubview:PGTCard(@[PGTLabel(PGTText(@"轨迹颜色",@"Trail color"),UIFontTextStyleHeadline),colors,self.customColorButton,[self toggle:@"Multicolor" title:PGTText(@"多指分色",@"Multicolor fingers")],multicolorNote])];
-    [self.content addArrangedSubview:PGTCard(@[[self toggle:@"HideTouchCircle" title:PGTText(@"隐藏触摸圆圈",@"Hide touch ring")],[self slider:@"TrailDuration" title:PGTText(@"拖尾时长",@"Trail duration") minimum:.05 maximum:2],[self slider:@"LineWidth" title:PGTText(@"线条粗细",@"Line width") minimum:.5 maximum:12],[self slider:@"Opacity" title:PGTText(@"轨迹不透明度",@"Trail opacity") minimum:0 maximum:1],[self slider:@"MaterialOpacity" title:PGTText(@"素材不透明度",@"Artwork opacity") minimum:0 maximum:1]])];
+    UILabel *ringNote = PGTLabel(PGTText(@"圆圈颜色跟随当前轨迹颜色；开启隐藏圆圈，关闭显示圆圈。",@"Ring color follows the current trail color; on hides the ring, off shows it."),UIFontTextStyleFootnote); ringNote.textColor = UIColor.secondaryLabelColor;
+    [self.content addArrangedSubview:PGTCard(@[[self toggle:@"HideTouchCircle" title:PGTText(@"轨迹颜色跟随的圆圈",@"Trail-color touch ring")],ringNote,[self slider:@"TrailDuration" title:PGTText(@"拖尾时长",@"Trail duration") minimum:.05 maximum:2],[self slider:@"LineWidth" title:PGTText(@"线条粗细",@"Line width") minimum:.5 maximum:12],[self slider:@"Opacity" title:PGTText(@"轨迹不透明度",@"Trail opacity") minimum:0 maximum:1],[self slider:@"MaterialOpacity" title:PGTText(@"素材不透明度",@"Artwork opacity") minimum:0 maximum:1]])];
     UILabel *warning = PGTLabel(PGTText(@"触点可能暴露密码和解锁手势，请避开敏感输入。\n本页试画为独立演示；系统级运行时与黑名单边界需真机验证。\n原创设计 · 作者 Pgg",@"Touches may expose passwords and unlock gestures. Avoid sensitive input.\nThis page is a local demonstration; system runtime and blacklist boundaries require on-device testing.\nOriginal design · Pgg"),UIFontTextStyleFootnote); warning.textColor = UIColor.secondaryLabelColor; warning.textAlignment = NSTextAlignmentCenter; [self.content addArrangedSubview:warning];
     [self refresh]; [self.view layoutIfNeeded]; self.scroll.contentOffset = oldOffset;
 }
@@ -696,41 +722,110 @@ static void PGTError(UIViewController *controller, NSError *error) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 - (void)applyPreset:(NSUInteger)index {
+    // Presets are parameter-only patches. Neither an active GIF/PNG nor an
+    // explicitly selected built-in theme is replaced, including while a media
+    // selection is still being validated on the serial worker.
     NSArray *presets = @[
-        @{@"Style":@"focus",@"GestureCaptions":@YES,@"Multicolor":@NO,@"TrailColor":@"theme",@"TrailDuration":@.65,@"LineWidth":@3.5,@"Opacity":@.7,@"MaterialOpacity":@.7,@"Position":@"center"},
-        @{@"Style":@"jellyfish",@"GestureCaptions":@NO,@"Multicolor":@YES,@"TrailColor":@"teal",@"TrailDuration":@.22,@"LineWidth":@2.5,@"Opacity":@.55,@"MaterialOpacity":@.55,@"Position":@"above"},
-        @{@"Style":@"focus",@"GestureCaptions":@NO,@"Multicolor":@NO,@"TrailColor":@"theme",@"TrailDuration":@.18,@"LineWidth":@1.5,@"Opacity":@.35,@"MaterialOpacity":@.35,@"Position":@"center"}
+        @{ @"GestureCaptions":@YES, @"Multicolor":@NO, @"TrailColor":@"theme", @"TrailDuration":@.65, @"LineWidth":@3.5, @"Opacity":@.7, @"MaterialOpacity":@.7, @"Position":@"center" },
+        @{ @"GestureCaptions":@NO, @"Multicolor":@YES, @"TrailColor":@"teal", @"TrailDuration":@.22, @"LineWidth":@2.5, @"Opacity":@.55, @"MaterialOpacity":@.55, @"Position":@"above" },
+        @{ @"GestureCaptions":@NO, @"Multicolor":@NO, @"TrailColor":@"theme", @"TrailDuration":@.18, @"LineWidth":@1.5, @"Opacity":@.35, @"MaterialOpacity":@.35, @"Position":@"center" }
     ];
     if (index < presets.count) [self save:presets[index]];
 }
-- (void)storeSnapshot:(NSDictionary *)snapshot slot:(NSString *)slot {
+- (void)storeCurrentStyleInSlot:(NSString *)slot {
+    if (self.importing || self.gifSelectionValidationActive || self.pendingGIFSelectionID.length || (self.pendingStyleSlotGeneration && self.pendingStyleSlotGeneration == self.selectionGeneration)) {
+        PGTError(self,[NSError errorWithDomain:PGTDomain code:19 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"素材正在载入，请完成后再保存样式。",@"Media selection is still loading. Save the style after it completes.")}]); return;
+    }
+    [PGTPreferences reload];
+    NSDictionary *snapshot = [PGTPreferences styleSnapshot];
     NSMutableDictionary *slots = [[PGTPreferences value:@"SavedSlots"] mutableCopy]; slots[slot] = snapshot;
     if ([self save:@{@"SavedSlots":slots}]) UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,PGTText(@"样式已保存",@"Style saved"));
 }
+- (void)afterSlotAlert:(UIAlertController *)alert completion:(dispatch_block_t)completion attempts:(NSUInteger)attempts {
+    if (!self.viewIfLoaded.window || self.isMovingFromParentViewController || self.isBeingDismissed) return;
+    if (!alert.presentingViewController && !alert.isBeingDismissed && !self.presentedViewController) { completion(); return; }
+    if (attempts >= 40) { // Bounded two-second wait; no action on timeout.
+        self.status.text = PGTText(@"界面关闭等待超时，样式操作未执行，请重试。",@"The dialog did not finish closing. No style action was applied; please retry.");
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,self.status.text);
+        return;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(50 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+        [weakSelf afterSlotAlert:alert completion:completion attempts:attempts+1];
+    });
+}
+- (void)clearPendingStyleSlot:(NSUInteger)generation {
+    if (self.pendingStyleSlotGeneration == generation) {
+        self.pendingStyleSlotGeneration = 0;
+        self.pendingStyleSlotOverrides = nil;
+    }
+}
+- (void)applySavedStyle:(NSDictionary *)saved {
+    NSMutableDictionary *resolved = saved.mutableCopy;
+    // Preserve the active style and exact media filename, never resurrect a
+    // dormant GIFSelected value belonging to an explicitly saved built-in style.
+    if (![saved[@"Style"] isEqualToString:@"gif"]) [resolved removeObjectForKey:@"GIFSelected"];
+    if (!resolved[@"MaterialOpacity"]) resolved[@"MaterialOpacity"] = saved[@"Opacity"];
+    if (!resolved[@"HideTouchCircle"]) resolved[@"HideTouchCircle"] = @NO;
+    if (self.pendingStyleSlotGeneration && self.pendingStyleSlotGeneration == self.selectionGeneration) {
+        [resolved addEntriesFromDictionary:self.pendingStyleSlotOverrides ?: @{}];
+    }
+    [self save:resolved];
+}
+- (void)loadStyleSlot:(NSString *)slot {
+    NSDictionary *saved = [PGTPreferences value:@"SavedSlots"][slot]; if (!saved || self.importing) return;
+    NSUInteger generation = ++self.selectionGeneration;
+    NSUInteger lifetime = self.importGeneration;
+    self.pendingGIFSelectionID = nil;
+    if (![saved[@"Style"] isEqualToString:@"gif"]) { [self applySavedStyle:saved]; return; }
+    NSString *filename = saved[@"GIFSelected"], *identifier = [filename stringByDeletingPathExtension];
+    self.pendingStyleSlotGeneration = generation;
+    self.pendingStyleSlotOverrides = NSMutableDictionary.new;
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(PGTGIFLibraryWorkQueue(), ^{
+        @autoreleasepool {
+            typeof(self) workerSelf = weakSelf;
+            NSString *validated = (workerSelf && generation == workerSelf.selectionGeneration) ? [PGTGIFStore filenameForID:identifier] : nil;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                typeof(self) self = weakSelf;
+                if (!self) return;
+                if (generation != self.selectionGeneration || lifetime != self.importGeneration || self.importing || !self.viewIfLoaded.window) { [self clearPendingStyleSlot:generation]; return; }
+                if (![[PGTPreferences value:@"SavedSlots"][slot] isEqual:saved]) { [self clearPendingStyleSlot:generation]; return; }
+                if (!filename.length || ![validated isEqualToString:filename]) {
+                    [self clearPendingStyleSlot:generation];
+                    PGTError(self,[NSError errorWithDomain:PGTDomain code:8 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"该样式保存的 GIF / 图片素材缺失或已变更，当前选择未改动。",@"The saved GIF / image is missing or changed. Your current selection was not changed.")}]); return;
+                }
+                [self applySavedStyle:saved];
+            });
+        }
+    });
+}
 - (void)slotsSaving:(BOOL)saving {
-    NSDictionary *slots = [PGTPreferences value:@"SavedSlots"], *snapshot = [PGTPreferences styleSnapshot];
+    NSDictionary *slots = [PGTPreferences value:@"SavedSlots"];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:saving ? PGTText(@"保存到样式槽",@"Save style to slot") : PGTText(@"读取样式槽",@"Load a style slot") message:PGTText(@"仅保存外观参数，不修改总开关、语言和黑名单。",@"Only appearance is saved; enable, language and blacklist are not changed.") preferredStyle:UIAlertControllerStyleAlert]; __weak typeof(self) weak = self;
+    NSUInteger lifetime = self.importGeneration;
+    __weak UIAlertController *weakAlert = alert;
     for (NSString *slot in @[@"1",@"2",@"3"]) {
         BOOL occupied = slots[slot] != nil;
         NSString *title = [NSString stringWithFormat:PGTText(@"样式 %@ · %@",@"Slot %@ · %@"),slot,occupied ? PGTText(@"已保存",@"Saved") : PGTText(@"空",@"Empty")];
         UIAlertAction *action = [UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *selected) {
-            typeof(self) self = weak; if (!self) return;
-            if (saving) {
-                if (!occupied) { [self storeSnapshot:snapshot slot:slot]; return; }
+            typeof(self) self = weak; UIAlertController *menu = weakAlert; if (!self || !menu) return;
+            [self afterSlotAlert:menu completion:^{
+                typeof(self) self = weak; if (!self || lifetime != self.importGeneration) return;
+                if (!saving) { [self loadStyleSlot:slot]; return; }
+                if (![PGTPreferences value:@"SavedSlots"][slot]) { [self storeCurrentStyleInSlot:slot]; return; }
                 UIAlertController *confirm = [UIAlertController alertControllerWithTitle:PGTText(@"覆盖此样式槽？",@"Overwrite this slot?") message:title preferredStyle:UIAlertControllerStyleAlert];
-                [confirm addAction:[UIAlertAction actionWithTitle:PGTText(@"覆盖",@"Overwrite") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *overwrite) { [weak storeSnapshot:snapshot slot:slot]; }]];
-                [confirm addAction:[UIAlertAction actionWithTitle:PGTText(@"取消",@"Cancel") style:UIAlertActionStyleCancel handler:nil]]; [self presentViewController:confirm animated:YES completion:nil];
-            } else {
-                NSDictionary *saved = [PGTPreferences value:@"SavedSlots"][slot]; if (!saved) return;
-                NSString *identifier = [saved[@"GIFSelected"] stringByDeletingPathExtension];
-                if ([saved[@"Style"] isEqualToString:@"gif"] && ![PGTGIFStore containsID:identifier]) { PGTError(self,[NSError errorWithDomain:PGTDomain code:8 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"该样式的 GIF 已缺失，请重新导入后保存。",@"The GIF for this style is missing. Import it again and save the style.")}]); return; }
-                NSMutableDictionary *resolved = saved.mutableCopy;
-                // Legacy slots used one alpha for both. Replaying one keeps its
-                // original look; all new saves capture the two independent keys.
-                if (!resolved[@"MaterialOpacity"]) resolved[@"MaterialOpacity"] = saved[@"Opacity"];
-                if (!resolved[@"HideTouchCircle"]) resolved[@"HideTouchCircle"] = @NO;
-                [self save:resolved];
-            }
+                __weak UIAlertController *weakConfirm = confirm;
+                [confirm addAction:[UIAlertAction actionWithTitle:PGTText(@"覆盖",@"Overwrite") style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *overwrite) {
+                    UIAlertController *dialog = weakConfirm; if (!dialog) return;
+                    [weak afterSlotAlert:dialog completion:^{
+                        typeof(self) self = weak;
+                        if (self && lifetime == self.importGeneration) [self storeCurrentStyleInSlot:slot];
+                    } attempts:0];
+                }]];
+                [confirm addAction:[UIAlertAction actionWithTitle:PGTText(@"取消",@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+                [self presentViewController:confirm animated:YES completion:nil];
+            } attempts:0];
         }];
         action.enabled = saving || occupied; [alert addAction:action];
     }

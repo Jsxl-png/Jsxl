@@ -99,6 +99,29 @@ int main(void) {
         self.assertIn('扫描已有素材',still);self.assertIn('Scan existing media',still)
         self.assertIn('Unlisted files are not deleted directly.',still)
         self.assertIn('width * height <= 12000000',still);self.assertIn('kCGImageSourceThumbnailMaxPixelSize:@512',still)
+    def test_embedded_original_artwork_bytes_and_mapping(self):
+        import sys
+        subprocess.run([sys.executable,str(R/'scripts/generate-builtin-artwork.py'),'--check'],check=True,capture_output=True)
+        names=('focus','jellyfish','tiger','starlight')
+        expected=b''.join((R/f'assets/styles/{s}@3x.png').read_bytes() for s in names)
+        h=source('shared/PGTVisualRenderer.h')
+        mapping=function(h,'PGTEmbeddedArtwork')
+        for s in names:
+            self.assertIn(f'isEqualToString:@"{s}"]',mapping)
+            self.assertIn(f'bytes=PGTBuiltin_{s}; length=sizeof(PGTBuiltin_{s});',mapping)
+        self.assertIn('scale:3.0',mapping)
+        artwork=function(h,'PGTVisualArtwork')
+        self.assertLess(artwork.index('if (image) return image;'),artwork.index('return PGTEmbeddedArtwork(style)'))
+        code='#include <stdio.h>\n#include "shared/PGTBuiltinArtworkData.h"\nint main(void){\n'
+        for s in names: code+=f'if(fwrite(PGTBuiltin_{s},1,sizeof(PGTBuiltin_{s}),stdout)!=sizeof(PGTBuiltin_{s}))return 1;\n'
+        code+='return 0;}\n'
+        with tempfile.TemporaryDirectory() as d:
+            src=Path(d)/'embedded.c';src.write_text(code)
+            for opt in ('-O0','-O2'):
+                exe=Path(d)/('embedded'+opt)
+                subprocess.run([shutil.which('cc'),opt,'-Wall','-Wextra','-Werror','-I'+str(R),str(src),'-o',str(exe)],check=True,capture_output=True)
+                self.assertEqual(subprocess.check_output([str(exe)]),expected)
+
     def test_assets_dimensions_manifest_and_brand_untouched(self):
         import struct
         m=json.loads(source('assets/manifest.json'))

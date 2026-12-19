@@ -56,6 +56,12 @@ class ResourceArchiveChecks(unittest.TestCase):
     def test_altered_control_center_brand_icon(self):
         p,ctl=fixture();p['var/jb/Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/settings-icon.png']=b'wrong icon'
         with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_wrong_control_center_list_icon_route(self):
+        p,ctl=fixture();key='var/jb/Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/Info.plist';info=plistlib.loads(p[key]);info['CFBundleIconFile']='other.png';p[key]=plistlib.dumps(info)
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_missing_runtime_bundle_identity(self):
+        p,ctl=fixture();p.pop('var/jb/Library/Application Support/PggTouchTrail.bundle/Info.plist')
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
     def test_oversized_flattened_settings_icon(self):
         p,ctl=fixture();p['var/jb/Library/PreferenceBundles/PggTouchTrailPrefs.bundle/settings-icon.png']=(r/'assets/icons/icon.png').read_bytes()
         with self.assertRaises(ValueError):self.runfixture(p,ctl)

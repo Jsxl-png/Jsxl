@@ -9,7 +9,8 @@ clang=shutil.which('clang-16') or shutil.which('clang')
 if not clang or not (pathlib.Path(a.sdk)/'System/Library/Frameworks/UIKit.framework/Headers/UIKit.h').is_file():sys.exit('Missing clang/iOS SDK; no compilation performed')
 sources=sorted(x for d in ('shared','runtime','prefs','cc') for x in (r/d).glob('*.m'))
 if not sources:sys.exit('No sources')
-before={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for x in sources}
+inputs=sorted(sources+[x for d in ('shared','runtime','prefs','cc') for x in (r/d).glob('*.h')])
+before={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for x in inputs}
 results=[]
 for arch in ('arm64','arm64e'):
     for src in sources:
@@ -31,7 +32,7 @@ for arch in ('arm64','arm64e'):
             if magic!=0xfeedfacf or cpu!=0x100000c or subtype&0xffffff!=expected or filetype!=1:rc=125
         results.append({'source':rel,'arch':arch,'returncode':rc,'seconds':round(time.monotonic()-t,3),'object':obj.name if obj.exists() else None,'macho':header,'log':log.name,'log_sha256':hashlib.sha256(output).hexdigest(),'object_sha256':hashlib.sha256(obj.read_bytes()).hexdigest() if obj.exists() else None})
         print(arch,rel,'PASS' if rc==0 else 'FAIL',flush=True)
-after={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for x in sources}
+after={str(x.relative_to(r)):hashlib.sha256(x.read_bytes()).hexdigest() for x in inputs}
 passed=all(x['returncode']==0 for x in results) and before==after
 report={'status':'passed' if passed else 'failed','level':'strict iOS dual-architecture object compilation only; no link/sign/install/device result','sdk':a.sdk,'compiler':clang,'source_hashes':before,'source_stable':before==after,'results':results}
 (out/'summary.json').write_text(json.dumps(report,indent=2)+'\n')

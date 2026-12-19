@@ -5,6 +5,7 @@
 #import <UIKit/UIKit.h>
 #import "PGTMediaRules.h"
 #import "PGTVisualRules.h"
+#import "PGTBuiltinArtworkData.h"
 #include <math.h>
 
 typedef NS_ENUM(NSUInteger, PGTVisualStyle) {
@@ -133,8 +134,10 @@ static inline void PGTDrawVisualTrail(CGContextRef c, const CGPoint *points, con
     }
     CGContextRestoreGState(c);
 }
-// Ring is an EXTRA indicator at the finger. Built-in focus rings are pixels in
-// the artwork and are intentionally never conditional on HideTouchCircle.
+// Ring is an EXTRA indicator at the finger. Its color is the exact computed
+// trail color (including multicolor/custom/theme resolution). Built-in focus
+// rings are pixels in the artwork and are intentionally never conditional on
+// HideTouchCircle; that key gates only this extra ring's visibility.
 static inline void PGTDrawExtraTouchRing(CGContextRef c, CGPoint touch, CGFloat size, CGFloat width, CGFloat alpha, UIColor *color, BOOL hideTouchCircle) {
     if (!c || !PGTVisualExtraRingVisible(hideTouchCircle,alpha)) return;
     CGFloat radius=MAX(7,size*.24);
@@ -143,13 +146,25 @@ static inline void PGTDrawExtraTouchRing(CGContextRef c, CGPoint touch, CGFloat 
     CGContextStrokeEllipseInRect(c,CGRectMake(touch.x-radius,touch.y-radius,radius*2,radius*2));
     CGContextRestoreGState(c);
 }
+static inline UIImage *PGTEmbeddedArtwork(NSString *style) {
+    const unsigned char *bytes = NULL; NSUInteger length = 0;
+    if ([style isEqualToString:@"focus"]) { bytes=PGTBuiltin_focus; length=sizeof(PGTBuiltin_focus); }
+    else if ([style isEqualToString:@"jellyfish"]) { bytes=PGTBuiltin_jellyfish; length=sizeof(PGTBuiltin_jellyfish); }
+    else if ([style isEqualToString:@"tiger"]) { bytes=PGTBuiltin_tiger; length=sizeof(PGTBuiltin_tiger); }
+    else if ([style isEqualToString:@"starlight"]) { bytes=PGTBuiltin_starlight; length=sizeof(PGTBuiltin_starlight); }
+    if (!bytes || !length) return nil;
+    return [UIImage imageWithData:[NSData dataWithBytes:bytes length:length] scale:3.0];
+}
 static inline UIImage *PGTVisualArtwork(NSBundle *bundle, NSString *style) {
-    if (![@[@"focus",@"jellyfish",@"tiger",@"starlight"] containsObject:style]) style=@"focus";
+    if (![@[@"focus",@"jellyfish",@"tiger",@"starlight"] containsObject:style]) return nil;
     for (NSString *directory in @[@"styles",@"assets/styles"]) {
         NSString *path=[bundle pathForResource:style ofType:@"png" inDirectory:directory];
-        if (path) return [UIImage imageWithContentsOfFile:path];
+        UIImage *image = path ? [UIImage imageWithContentsOfFile:path] : nil;
+        if (image) return image;
     }
-    return nil; // Missing bundled art is not replaced by a different focus vector.
+    // Same original PNG, not a substitute theme. Works without a filesystem
+    // bundle when an injector relocates the dylib; privacy checks are unchanged.
+    return PGTEmbeddedArtwork(style);
 }
 static inline void PGTDrawVisualArtwork(UIImage *image, CGPoint touch, CGFloat size, BOOL above, CGFloat alpha) {
     if (!image || image.size.width<=0 || image.size.height<=0 || alpha<=0) return;

@@ -93,14 +93,82 @@ class Beta3LibraryUI(unittest.TestCase):
         self.assertIn("UIColor.systemGroupedBackgroundColor", blacklist)
 
     def test_hide_touch_ring_is_independent_of_alpha_controls(self):
-        self.assertIn('toggle:@"HideTouchCircle" title:PGTText(@"隐藏触摸圆圈",@"Hide touch ring")', UI)
+        self.assertIn('toggle:@"HideTouchCircle" title:PGTText(@"轨迹颜色跟随的圆圈",@"Trail-color touch ring")', UI)
+        self.assertIn('圆圈颜色跟随当前轨迹颜色；开启隐藏圆圈，关闭显示圆圈。', UI)
         trail_options = method("build")
         self.assertIn('slider:@"Opacity"', trail_options)
         self.assertIn('slider:@"MaterialOpacity"', trail_options)
         self.assertIn('slider:@"TrailDuration"', trail_options)
 
+    def test_four_theme_buttons_persist_global_style(self):
+        self.assertIn('- (void)selectGlobalStyle:(NSString *)style', UI)
+        self.assertIn('PGTPreferences patch:values', UI)
+        self.assertIn('[PGTPreferences reload]', UI)
+        self.assertIn('[weak selectGlobalStyle:style]', UI)
+
+    def test_saved_style_and_presets_restore_selected_media(self):
+        load = method("loadStyleSlot")
+        self.assertIn('![saved[@"Style"] isEqualToString:@"gif"]', load)
+        self.assertLess(load.index('![saved[@"Style"] isEqualToString:@"gif"]'), load.index('filenameForID:identifier'))
+        self.assertIn('PGTGIFLibraryWorkQueue()', load)
+        self.assertIn('[validated isEqualToString:filename]', load)
+        self.assertIn('generation != self.selectionGeneration', load)
+        self.assertIn('lifetime != self.importGeneration', load)
+        self.assertIn('[self applySavedStyle:saved]', load)
+        restore = method("applySavedStyle")
+        self.assertIn('saved.mutableCopy', restore)
+        self.assertNotRegex(restore, r'resolved\[@"(?:Style|GIFSelected)"\]\s*=')
+        preset = method("applyPreset")
+        self.assertNotIn('@"Style"', preset)
+        self.assertNotIn('@"GIFSelected"', preset)
+        self.assertIn('[self save:presets[index]]', preset)
+        patches = re.findall(r'@\{([^{}]+)\}', preset)
+        self.assertEqual(len(patches),3)
+        for patch in patches:
+            keys=set(re.findall(r'@"(\w+)"\s*:', patch))
+            self.assertEqual(keys,{'GestureCaptions','Multicolor','TrailColor','TrailDuration','LineWidth','Opacity','MaterialOpacity','Position'})
+
+    def test_save_captures_current_selection_only_after_confirmation(self):
+        snapshot = method('storeCurrentStyleInSlot')
+        self.assertIn('gifSelectionValidationActive', snapshot)
+        self.assertIn('pendingGIFSelectionID.length', snapshot)
+        self.assertIn('pendingStyleSlotGeneration', snapshot)
+        self.assertLess(snapshot.index('return;'), snapshot.index('[PGTPreferences styleSnapshot]'))
+        menu = method('slotsSaving')
+        self.assertNotIn('[PGTPreferences styleSnapshot]', menu)
+        self.assertIn('[self storeCurrentStyleInSlot:slot]', menu)
+        self.assertIn('afterSlotAlert:', menu)
+        self.assertIn('attempts >= 40', method('afterSlotAlert'))
+
+    def test_explicit_theme_wins_over_pending_media_selection(self):
+        save = method('save')
+        self.assertIn('values[@"GIFSelected"] || values[@"Style"]', save)
+        self.assertLess(save.index('self.selectionGeneration++'), save.index('PGTPreferences patch:values'))
+        self.assertIn('self.pendingGIFSelectionID = nil', save)
+        self.assertIn('generation == self.selectionGeneration', method('startPendingGIFSelectionValidation'))
+
+    def test_later_preset_and_slider_values_survive_slow_slot_load(self):
+        save = method('save')
+        self.assertLess(save.index('if (ok)'), save.index('self.pendingStyleSlotOverrides[key] = values[key]'))
+        self.assertIn('self.pendingStyleSlotGeneration == self.selectionGeneration', save)
+        restore = method('applySavedStyle')
+        self.assertLess(restore.index('if (!resolved[@"MaterialOpacity"])'),restore.index('addEntriesFromDictionary:'))
+        self.assertLess(restore.index('addEntriesFromDictionary:'),restore.index('[self save:resolved]'))
+        load = method('loadStyleSlot')
+        self.assertIn('self.pendingStyleSlotOverrides = NSMutableDictionary.new',load)
+        self.assertIn('[self clearPendingStyleSlot:generation]',load)
+        self.assertIn('self.pendingStyleSlotGeneration == generation',method('clearPendingStyleSlot'))
+
+    def test_builtin_slots_do_not_restore_dormant_media_id(self):
+        restore = method('applySavedStyle')
+        self.assertIn('if (![saved[@"Style"] isEqualToString:@"gif"]) [resolved removeObjectForKey:@"GIFSelected"]', restore)
+        self.assertLess(restore.index('removeObjectForKey:@"GIFSelected"'),restore.index('[self save:resolved]'))
+        load = method('loadStyleSlot')
+        self.assertIn('[validated isEqualToString:filename]', load)
+        self.assertIn('self.status.text = PGTText(@"界面关闭等待超时，样式操作未执行，请重试。"',method('afterSlotAlert'))
+
     def test_legacy_style_slot_defaults_ring_visible(self):
-        restore = method("slotsSaving")
+        restore = method("applySavedStyle")
         self.assertIn('if (!resolved[@"HideTouchCircle"]) resolved[@"HideTouchCircle"] = @NO', restore)
         self.assertIn('if (!resolved[@"MaterialOpacity"]) resolved[@"MaterialOpacity"] = saved[@"Opacity"]', restore)
 

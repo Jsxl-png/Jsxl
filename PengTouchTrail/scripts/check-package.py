@@ -100,6 +100,8 @@ def check(path,scheme):
         require(info.get('MinimumOSVersion')=='15.0' and info.get('CFBundleVersion')=='3','wrong bundle version/minimum')
     cc=plistlib.loads(files[ccbase+'Info.plist'])
     require(cc.get('CCSModuleSize')=={'Portrait':{'Width':1,'Height':1},'Landscape':{'Width':1,'Height':1}},'missing CC one-cell size')
+    require(cc.get('CFBundleIconFile')=='settings-icon.png' and cc.get('CFBundleIconFiles')==['settings-icon'],'wrong Control Center Settings-list icon route')
+    require(assetbase+'Info.plist' in files and plistlib.loads(files[assetbase+'Info.plist']).get('CFBundleIdentifier')=='com.pgg.touchtrail.assets','missing runtime assets bundle identity')
     for scale,extent in (('',29),('@2x',58),('@3x',87)):
         name='settings-icon'+scale+'.png'; raw=files.get(ccbase+name,b'')
         require(raw==(root/'assets/icons'/name).read_bytes(),'missing or altered Control Center brand icon '+name)

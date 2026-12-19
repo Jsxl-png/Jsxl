@@ -109,6 +109,14 @@ int main(void) {
         for text in ('PGTMaterialExtentValid(width, height, count, gif)','memcmp(bytes, pngMagic, 8)','CFSTR("public.png")','before.st_nlink != 1','CGImageGetWidth(image) != width || CGImageGetHeight(image) != height'):
             self.assertIn(text,rt)
         self.assertIn('iw == w && ih == h',s)
+    def test_global_theme_artwork_survives_missing_bundle(self):
+        renderer=(R/'shared/PGTVisualRenderer.h').read_text()
+        self.assertIn('#import "PGTBuiltinArtworkData.h"',renderer)
+        self.assertIn('return PGTEmbeddedArtwork(style)',renderer)
+        self.assertIn('if (image) return image;',renderer)
+        ov=(R/'runtime/PGTOverlay.m').read_text()
+        self.assertIn('[configuration.values[@"Style"] isEqualToString:@"gif"] ? nil : PGTVisualArtwork(bundle, style)',ov)
+
     def test_four_builtin_styles_and_explicit_bundle_lookup(self):
         ov=(R/'runtime/PGTOverlay.m').read_text()
         self.assertIn('PGTVisualArtwork(bundle, style)',ov)
@@ -129,13 +137,15 @@ int main(void) {
         ov=(R/'runtime/PGTOverlay.m').read_text();support=(R/'prefs/PGTPrefsSupport.m').read_text()
         draw=ov[ov.index('- (void)drawRect:'):]
         self.assertIn('PGTDrawVisualTrail(context, finger->points',draw)
-        self.assertIn('PGTDrawExtraTouchRing(context, finger.location',draw)
+        self.assertIn('PGTDrawExtraTouchRing(context, finger.location, size, width, alpha, color,',draw)
         self.assertIn('PGTDrawVisualArtwork(image, finger.location',draw)
         self.assertIn('CGFloat opacity = [settings[@"Opacity"] doubleValue]',draw)
         self.assertIn('CGFloat materialOpacity = [settings[@"MaterialOpacity"] doubleValue]',draw)
         self.assertIn('if (endFade <= 0 || materialOpacity <= 0) continue',draw)
         preview=support[support.index('- (void)drawRect:'):]
         self.assertIn('PGTDrawVisualTrail(context, points, times, count',preview)
+        self.assertIn('PGTDrawExtraTouchRing(context, last, size, width, materialAlpha, color,',preview)
+        self.assertIn('PGTVisualColor(settings[@"TrailColor"]',preview)
         self.assertIn('[settings[@"Opacity"] doubleValue]',preview)
         self.assertIn('[settings[@"MaterialOpacity"] doubleValue] * endFade',preview)
         self.assertIn('PGTDrawVisualArtwork(image, last, size',preview)
