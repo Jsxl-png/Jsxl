@@ -7,7 +7,7 @@ def require(test,name):
     checks.append({'check':name,'passed':bool(test)})
     if not test:raise ValueError(name)
 control=(r/'control').read_text()
-for line in ('Package: com.pgg.touchtrail','Name: 鹏の触摸轨迹','Author: Pgg','Version: 0.1.0~beta2','firmware (>= 15.0)','firmware (<= 17.3.1)','Conflicts: com.82flex.touchvis'):require(line in control,'metadata '+line)
+for line in ('Package: com.pgg.touchtrail','Name: 鹏の触摸轨迹','Author: Pgg','Version: 0.1.0~beta3','firmware (>= 15.0)','firmware (<= 17.3.1)','Conflicts: com.82flex.touchvis'):require(line in control,'metadata '+line)
 for path in sorted(r.rglob('*.plist')):
     if any(x in path.parts for x in ('.git','.theos','packages')):continue
     doc=plistlib.loads(path.read_bytes());require(isinstance(doc,dict),'plist '+str(path.relative_to(r)))
@@ -20,6 +20,12 @@ info=plistlib.loads((r/'prefs/Info.plist').read_bytes())
 require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecutable']=='PggTouchTrailPrefs','settings class/executable')
 cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
 require(cc['NSPrincipalClass']=='PGTModule','control center principal')
+cc_make=(r/'cc/Makefile').read_text();cc_source=(r/'cc/PGTModule.m').read_text()
+require('settings-icon.png' in cc_make and 'settings-icon@2x.png' in cc_make and 'settings-icon@3x.png' in cc_make,'Control Center brand icon resources staged')
+require('imageNamed:@"settings-icon" inBundle:bundle' in cc_source and 'UIImageRenderingModeAlwaysOriginal' in cc_source,'Control Center uses full-colour Settings brand icon')
+for scale,extent in (('',29),('@2x',58),('@3x',87)):
+    name='settings-icon'+scale+'.png'; data=(r/'assets/icons'/name).read_bytes()
+    require(data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(extent,extent),'Control Center brand icon resource '+name)
 for name in ('prefs','cc'):
     makefile=(r/name/'Makefile').read_text()
     require('TARGET_PRIVATE_FRAMEWORK_PATH = $(THEOS)/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks' in makefile,'explicit private framework SDK path '+name)
@@ -30,7 +36,7 @@ require(entry.get('icon')=='settings-icon.png','PreferenceLoader standard icon r
 for scale,extent in (('',29),('@2x',58),('@3x',87)):
     name='settings-icon'+scale+'.png'; data=(r/'assets/icons'/name).read_bytes()
     require(data[:8]==b'\x89PNG\r\n\x1a\n' and struct.unpack_from('>II',data,16)==(extent,extent),'Settings icon dimensions '+name)
-for source,needle in ((r/'prefs/PGTPrefsController.m','loadFileRepresentationForTypeIdentifier'),(r/'prefs/PGTPrefsController.m','UIColorPickerViewController'),(r/'prefs/PGTPrefsSupport.m','PGTNormalizeImport'),(r/'runtime/PGTOverlay.m','pathForResource:style ofType:@"png" inDirectory:@"styles"'),(r/'runtime/PGTRuntime.m','[_window.canvas synchronizeGeometry]')):
+for source,needle in ((r/'prefs/PGTPrefsController.m','loadFileRepresentationForTypeIdentifier'),(r/'prefs/PGTPrefsController.m','UIColorPickerViewController'),(r/'prefs/PGTPrefsSupport.m','PGTNormalizeImport'),(r/'runtime/PGTOverlay.m','PGTVisualArtwork(bundle, style)'),(r/'runtime/PGTRuntime.m','[_window.canvas synchronizeGeometry]')):
     require(needle in source.read_text(),'feature wiring '+needle)
 require('PGTMaterialExtentValid' in (r/'shared/PGTMediaRules.h').read_text(),'shared media bounds')
 for p in ('assets/icons/icon.png','assets/store/marketplace-icon-1024.png','assets/styles/focus.png','assets/styles/jellyfish.png','assets/styles/tiger.png','assets/styles/starlight.png'):

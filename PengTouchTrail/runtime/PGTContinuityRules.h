@@ -11,5 +11,11 @@ static inline bool PGTDuplicateTouch(double previousTimestamp, long previousPhas
 static inline bool PGTMayStartTouch(bool alreadyTracked, bool began, bool moved, bool mayResumeMoved) {
     return alreadyTracked || began || (moved && mayResumeMoved);
 }
+// The legacy dispatch-mode hook is an optional Home-button compatibility aid.
+// Unknown device capability must disable only this extra hook, never the core
+// system-window event hook.
+static inline bool PGTLegacyDispatchHookRequired(bool homeButtonTypeKnown, long homeButtonType) {
+    return homeButtonTypeKnown && homeButtonType == 1;
+}
 
 #endif

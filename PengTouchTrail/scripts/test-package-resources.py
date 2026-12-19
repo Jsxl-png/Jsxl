@@ -29,7 +29,9 @@ def fixture(scheme='rootless'):
     mapping={'PggTouchTrail.plist':'Library/MobileSubstrate/DynamicLibraries/PggTouchTrail.plist','layout/Library/PreferenceLoader/Preferences/PggTouchTrail.plist':'Library/PreferenceLoader/Preferences/PggTouchTrail.plist','prefs/Info.plist':'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/Info.plist','cc/Info.plist':'Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/Info.plist','resources/RuntimeBundle-Info.plist':'Library/Application Support/PggTouchTrail.bundle/Info.plist','licenses/Touch-Viz-MIT.txt':'usr/share/doc/com.pgg.touchtrail/Touch-Viz-MIT.txt'}
     for src,dest in mapping.items():p[prefix+dest]=(r/src).read_bytes()
     for scale in ('','@2x','@3x'):
-        name='settings-icon'+scale+'.png';p[prefix+'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/'+name]=(r/'assets/icons'/name).read_bytes()
+        name='settings-icon'+scale+'.png';source=(r/'assets/icons'/name).read_bytes()
+        p[prefix+'Library/PreferenceBundles/PggTouchTrailPrefs.bundle/'+name]=source
+        p[prefix+'Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/'+name]=source
     for folder in ('styles','icons','gif'):
         for src in (r/'assets'/folder).iterdir():
             if src.is_file():
@@ -47,6 +49,12 @@ class ResourceArchiveChecks(unittest.TestCase):
         with self.assertRaises(ValueError):self.runfixture(p,ctl)
     def test_missing_retina_settings_icon(self):
         p,ctl=fixture();p.pop('var/jb/Library/PreferenceBundles/PggTouchTrailPrefs.bundle/settings-icon@3x.png')
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_missing_control_center_brand_icon(self):
+        p,ctl=fixture();p.pop('var/jb/Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/settings-icon@3x.png')
+        with self.assertRaises(ValueError):self.runfixture(p,ctl)
+    def test_altered_control_center_brand_icon(self):
+        p,ctl=fixture();p['var/jb/Library/ControlCenter/Bundles/PggTouchTrailCC.bundle/settings-icon.png']=b'wrong icon'
         with self.assertRaises(ValueError):self.runfixture(p,ctl)
     def test_oversized_flattened_settings_icon(self):
         p,ctl=fixture();p['var/jb/Library/PreferenceBundles/PggTouchTrailPrefs.bundle/settings-icon.png']=(r/'assets/icons/icon.png').read_bytes()

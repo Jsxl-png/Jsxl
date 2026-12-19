@@ -10,6 +10,7 @@
 #import <math.h>
 #import <dirent.h>
 #import "../shared/PGTMediaRules.h"
+#import "../shared/PGTVisualRenderer.h"
 
 NSString * const PGTRollbackConfirmedKey = @"PGTRollbackConfirmed";
 
@@ -28,12 +29,12 @@ UIColor *PGTTrailColor(NSString *name) {
     return colors[name] ?: PGTPurple();
 }
 static NSArray<NSString *> *PGTStyleKeys(void) {
-    return @[@"Style",@"GIFSelected",@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity",@"MaterialOpacity"];
+    return @[@"Style",@"GIFSelected",@"GIFSize",@"GIFSpeed",@"Position",@"GestureCaptions",@"TrailColor",@"Multicolor",@"TrailDuration",@"LineWidth",@"Opacity",@"MaterialOpacity",@"HideTouchCircle"];
 }
 @implementation PGTPreferences
 + (NSDictionary *)defaults {
     static NSDictionary *values; static dispatch_once_t once;
-    dispatch_once(&once, ^{ values = @{@"Enabled":@YES,@"OnlyCaptured":@YES,@"Paused":@NO,@"Language":@"auto",@"Style":@"focus",@"GIFSize":@33,@"GIFSpeed":@.8,@"Position":@"center",@"GestureCaptions":@NO,@"TrailColor":@"theme",@"Multicolor":@NO,@"TrailDuration":@.35,@"LineWidth":@3.5,@"Opacity":@.35, @"MaterialOpacity":@1,@"Blacklist":@[],@"GIFSelected":@"",@"GIFItems":@[],@"SavedSlots":@{}}; });
+    dispatch_once(&once, ^{ values = @{@"Enabled":@YES,@"OnlyCaptured":@YES,@"Paused":@NO,@"Language":@"auto",@"Style":@"focus",@"GIFSize":@33,@"GIFSpeed":@.8,@"Position":@"center",@"GestureCaptions":@NO,@"HideTouchCircle":@NO,@"TrailColor":@"theme",@"Multicolor":@NO,@"TrailDuration":@.35,@"LineWidth":@3.5,@"Opacity":@.35, @"MaterialOpacity":@1,@"Blacklist":@[],@"GIFSelected":@"",@"GIFItems":@[],@"SavedSlots":@{}}; });
     return values;
 }
 + (BOOL)validUUID:(NSString *)text {
@@ -50,7 +51,7 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
 }
 + (BOOL)valid:(id)value key:(NSString *)key {
     if (![self defaults][key] || !value) return NO;
-    if ([@[@"Enabled",@"OnlyCaptured",@"Paused",@"GestureCaptions",@"Multicolor"] containsObject:key])
+    if ([@[@"Enabled",@"OnlyCaptured",@"Paused",@"GestureCaptions",@"Multicolor",@"HideTouchCircle"] containsObject:key])
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
     NSDictionary *ranges = @{@"GIFSize":@[@16,@100],@"GIFSpeed":@[@.25,@3],@"TrailDuration":@[@.05,@2],@"LineWidth":@[@.5,@12],@"Opacity":@[@0.0,@1], @"MaterialOpacity":@[@0.0,@1]};
     if (ranges[key]) {
@@ -84,11 +85,13 @@ static NSArray<NSString *> *PGTStyleKeys(void) {
         for (id slot in value) {
             if (![@[@"1",@"2",@"3"] containsObject:slot]) return NO;
             id snapshot = value[slot];
-            // Old slots have no MaterialOpacity. Accept only that exact legacy
-            // shape so existing slots survive without rewriting user preferences.
+            // Exact compatible legacy shapes: only the two newer keys may be
+            // absent. Missing a core key cannot masquerade as an old snapshot.
             if (![snapshot isKindOfClass:NSDictionary.class]) return NO;
-            BOOL legacy = [snapshot count] + 1 == PGTStyleKeys().count && !snapshot[@"MaterialOpacity"];
-            if (!legacy && [snapshot count] != PGTStyleKeys().count) return NO;
+            for (NSString *key in PGTStyleKeys()) {
+                BOOL optional = [key isEqualToString:@"MaterialOpacity"] || [key isEqualToString:@"HideTouchCircle"];
+                if (!snapshot[key] && !optional) return NO;
+            }
             for (id k in snapshot) if (![PGTStyleKeys() containsObject:k] || ![self valid:snapshot[k] key:k]) return NO;
         }
         return YES;
@@ -157,9 +160,8 @@ UIImage *PGTAsset(NSString *name) {
     return [UIImage systemImageNamed:[name isEqualToString:@"icon"] ? @"hand.draw.fill" : @"sparkle"];
 }
 
-// GIF input limits: 8 MiB; 512x512 canvas; 120 frames; 12,000,000
+// GIF input limits: 30 MB compressed (30 * 1024 * 1024 bytes); 512x512 canvas; 120 frames; 12,000,000
 // canvas-pixels across all frames (48 MB RGBA equivalent). No unbounded decode.
-static const NSUInteger PGTGIFByteLimit = 8 * 1024 * 1024;
 static int PGTMediaFD(BOOL create, NSError **error) {
     if (![PGTGIFStore isSettingsHost]) { PGTFail(error, @"GIF file operations are restricted to Settings."); return -1; }
     NSString *support = @"/var/mobile/Library/Application Support";
@@ -197,19 +199,25 @@ static NSArray<NSString *> *PGTManagedNames(int directory, NSError **error) {
 }
 static NSData *PGTReadFD(int fd, NSError **error) {
     struct stat st;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || (uint64_t)st.st_size > PGTGIFByteLimit) { PGTFail(error, @"Media must be a regular file of at most 8 MiB."); return nil; }
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || !PGTMediaByteCountValid((uint64_t)st.st_size)) { PGTFail(error, @"Media must be a regular file of at most 30 MB."); return nil; }
     NSMutableData *data = [NSMutableData dataWithCapacity:(NSUInteger)st.st_size];
     uint8_t buffer[16384]; ssize_t size;
     while ((size = read(fd, buffer, sizeof(buffer))) != 0) {
         if (size < 0) { if (errno == EINTR) continue; PGTFail(error, @"Cannot read GIF."); return nil; }
-        if (data.length + (NSUInteger)size > PGTGIFByteLimit) { PGTFail(error, @"Media exceeds 8 MiB."); return nil; }
+        if (data.length + (NSUInteger)size > PGTMediaByteLimit) { PGTFail(error, @"Media exceeds 30 MB."); return nil; }
         [data appendBytes:buffer length:(NSUInteger)size];
+    }
+    struct stat after;
+    if (fstat(fd, &after) || after.st_size != st.st_size || data.length != (NSUInteger)st.st_size ||
+        after.st_mtimespec.tv_sec != st.st_mtimespec.tv_sec || after.st_mtimespec.tv_nsec != st.st_mtimespec.tv_nsec ||
+        after.st_ctimespec.tv_sec != st.st_ctimespec.tv_sec || after.st_ctimespec.tv_nsec != st.st_ctimespec.tv_nsec) {
+        PGTFail(error, @"Media changed while being read; select it again."); return nil;
     }
     return data;
 }
 static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **error) CF_RETURNS_RETAINED;
 static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **error) {
-    if (data.length < 14 || data.length > PGTGIFByteLimit) { PGTFail(error, @"Invalid GIF size."); return NULL; }
+    if (data.length < 14 || data.length > PGTMediaByteLimit) { PGTFail(error, @"Invalid GIF size."); return NULL; }
     const uint8_t *bytes = data.bytes;
     BOOL gif = !memcmp(bytes, "GIF87a", 6) || !memcmp(bytes, "GIF89a", 6);
     const uint8_t magic[8] = {137,80,78,71,13,10,26,10};
@@ -233,7 +241,7 @@ static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **er
                 CGImageRef image = CGImageSourceCreateImageAtIndex(source, i, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES});
                 size_t iw = image ? CGImageGetWidth(image) : 0, ih = image ? CGImageGetHeight(image) : 0;
                 CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
-                CGContextRef context = (iw && ih && iw <= w && ih <= h) ? CGBitmapContextCreate(NULL, iw, ih, 8, iw * 4, rgb, kCGImageAlphaPremultipliedLast) : NULL;
+                CGContextRef context = (iw == w && ih == h) ? CGBitmapContextCreate(NULL, iw, ih, 8, iw * 4, rgb, kCGImageAlphaPremultipliedLast) : NULL;
                 CGColorSpaceRelease(rgb);
                 if (context) CGContextDrawImage(context, CGRectMake(0, 0, iw, ih), image);
                 BOOL valid = context && CGImageSourceGetStatusAtIndex(source, i) == kCGImageStatusComplete;
@@ -247,6 +255,7 @@ static CGImageSourceRef PGTGIFSource(NSData *data, BOOL fullDecode, NSError **er
 // Decode only approved still formats, with a metadata pixel cap before any
 // materialization. Re-encode an orientation-normalized, metadata-free PNG.
 static NSData *PGTNormalizeImport(NSData *data, NSString **extension, NSError **error) {
+    if (!PGTMediaByteCountValid(data.length)) { PGTFail(error, @"Media exceeds 30 MB or is empty."); return nil; }
     if (data.length >= 6 && (!memcmp(data.bytes, "GIF87a", 6) || !memcmp(data.bytes, "GIF89a", 6))) {
         CGImageSourceRef checked = PGTGIFSource(data, YES, error);
         if (!checked) return nil;
@@ -261,7 +270,7 @@ static NSData *PGTNormalizeImport(NSData *data, NSString **extension, NSError **
     BOOL valid = source && [@[@"public.png", @"public.jpeg", @"public.heic", @"public.heif"] containsObject:type] && CGImageSourceGetCount(source) == 1 && CGImageSourceGetStatus(source) == kCGImageStatusComplete && isfinite(width) && isfinite(height) && width >= 1 && height >= 1 && width <= 50000000 && height <= 50000000 && width * height <= 12000000 && floor(width) == width && floor(height) == height;
     CGImageRef thumb = valid ? CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES, (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES, (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@512, (__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES}) : NULL;
     if (source) CFRelease(source);
-    if (!thumb) { PGTFail(error, @"Select a complete GIF, PNG, JPEG or HEIC image (≤8 MiB, ≤12M input pixels)."); return nil; }
+    if (!thumb) { PGTFail(error, @"Select a complete GIF, PNG, JPEG or HEIC image (≤30 MB, ≤12M input pixels)."); return nil; }
     size_t w = CGImageGetWidth(thumb), h = CGImageGetHeight(thumb);
     CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
     CGContextRef context = PGTMaterialExtentValid(w,h,1,false) ? CGBitmapContextCreate(NULL,w,h,8,w*4,rgb,kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big) : NULL;
@@ -322,7 +331,7 @@ static NSData *PGTManagedData(NSString *identifier) {
     NSArray *physical = PGTManagedNames(directory, error);
     if (!physical || physical.count >= 50) {
         close(directory);
-        if (physical) PGTFail(error, @"The managed directory already has 50 GIF entries. Recover unlisted media and delete unwanted items before importing.");
+        if (physical) PGTFail(error, PGTText(@"素材库已达到 50 项上限。请先使用“扫描已有素材”，再从列表中确认删除不需要的素材后重新导入。未列出的文件不会被直接删除。", @"The media folder has reached the 50-item limit. Use “Scan existing media”, then confirm removal of unwanted items from the list before importing again. Unlisted files are not deleted directly."));
         return nil;
     }
     NSString *identifier = NSUUID.UUID.UUIDString, *filename = [identifier stringByAppendingPathExtension:extension];
@@ -448,7 +457,7 @@ static NSData *PGTManagedData(NSString *identifier) {
     if (![config[@"Enabled"] boolValue] || [config[@"Paused"] boolValue]) { [self.contacts removeAllObjects]; self.demoStart = 0; }
     if (![key isEqualToString:self.artKey]) {
         self.artKey = key;
-        self.art = [style isEqualToString:@"gif"] ? [PGTGIFStore previewForID:selected.stringByDeletingPathExtension speed:1] : PGTAsset(style);
+        self.art = [style isEqualToString:@"gif"] ? [PGTGIFStore previewForID:selected.stringByDeletingPathExtension speed:1] : PGTVisualArtwork([NSBundle bundleForClass:PGTPrefsController.class], style);
     }
     self.accessibilityLabel = PGTText(@"本地试画区。仅在此区域接收触摸；不代表系统运行时。", @"Local drawing preview. Touches are limited to this area; this is not the system runtime.");
     [self setNeedsDisplay];
@@ -468,11 +477,11 @@ static NSData *PGTManagedData(NSString *identifier) {
     NSMutableDictionary *contact = self.contacts[key];
     if (!contact) {
         if (self.contacts.count >= 10) return;
-        contact = [@{@"points":NSMutableArray.new,@"color":@(self.nextColor++ % 7),@"ended":@NO} mutableCopy]; self.contacts[key] = contact;
+        contact = [@{@"points":NSMutableArray.new,@"color":@(self.nextColor++ % 6),@"ended":@NO,@"began":@(NSProcessInfo.processInfo.systemUptime)} mutableCopy]; self.contacts[key] = contact;
     }
     NSMutableArray *points = contact[@"points"];
     [points addObject:@{ @"point":[NSValue valueWithCGPoint:point], @"time":@(NSProcessInfo.processInfo.systemUptime)}];
-    if (points.count > 180) [points removeObjectAtIndex:0];
+    if (points.count > PGTVisualMaximumSamples) [points removeObjectAtIndex:0];
     contact[@"ended"] = @(ended); [self startTimer]; [self setNeedsDisplay];
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
@@ -505,7 +514,8 @@ static NSData *PGTManagedData(NSString *identifier) {
     }
     for (NSValue *key in self.contacts.allKeys) {
         NSMutableDictionary *contact = self.contacts[key]; NSMutableArray *points = contact[@"points"];
-        while (points.count && now - [points[0][@"time"] doubleValue] > duration && (points.count > 1 || [contact[@"ended"] boolValue])) [points removeObjectAtIndex:0];
+        while (points.count > 1 && now - [points[0][@"time"] doubleValue] >= duration) [points removeObjectAtIndex:0];
+        if ([contact[@"ended"] boolValue] && points.count && now - [points.lastObject[@"time"] doubleValue] >= MAX(.2,duration)) [points removeAllObjects];
         if (!points.count) [self.contacts removeObjectForKey:key];
     }
     [self setNeedsDisplay];
@@ -518,34 +528,38 @@ static NSData *PGTManagedData(NSString *identifier) {
     for (CGFloat x = 14; x < self.bounds.size.width; x += 17) for (CGFloat y = 14; y < self.bounds.size.height; y += 17) CGContextFillEllipseInRect(context, CGRectMake(x,y,1.5,1.5));
     NSString *hint = ![self.configuration[@"Enabled"] boolValue] ? PGTText(@"请先启用插件",@"Enable the plugin first") : ([self.configuration[@"Paused"] boolValue] ? PGTText(@"已暂停 · 点击恢复后试画",@"Paused · resume to draw") : PGTText(@"在此滑动 · 本地简化演示",@"Draw here · simplified local demo"));
     [hint drawInRect:CGRectMake(14,12,MAX(0,self.bounds.size.width-28),40) withAttributes:@{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleFootnote],NSForegroundColorAttributeName:UIColor.secondaryLabelColor}];
-    NSArray<UIColor *> *colors = @[PGTPurple(),UIColor.systemBlueColor,UIColor.systemOrangeColor,UIColor.systemPurpleColor,UIColor.systemTealColor,UIColor.systemPinkColor,[UIColor colorWithRed:.23 green:.34 blue:.4 alpha:1]];
-    UIColor *selectedColor = PGTTrailColor(self.configuration[@"TrailColor"]);
+    if (!context) return;
+    NSDictionary *settings = self.configuration;
     NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSTimeInterval duration = [settings[@"TrailDuration"] doubleValue];
+    PGTVisualStyle style = PGTVisualStyleForName(settings[@"Style"]);
+    BOOL multicolor = [settings[@"Multicolor"] boolValue];
+    BOOL theme = !multicolor && [settings[@"TrailColor"] isEqualToString:@"theme"];
     for (NSDictionary *contact in self.contacts.allValues) {
-        NSArray *points = contact[@"points"]; if (!points.count) continue;
-        CGFloat fade = [contact[@"ended"] boolValue] ? MAX(0,1-(now-[points.lastObject[@"time"] doubleValue])/[self.configuration[@"TrailDuration"] doubleValue]) : 1;
-        CGFloat alpha = [self.configuration[@"Opacity"] doubleValue] * fade;
-        CGFloat materialAlpha = [self.configuration[@"MaterialOpacity"] doubleValue] * fade;
-        UIColor *color = [self.configuration[@"Multicolor"] boolValue] ? colors[[contact[@"color"] unsignedIntegerValue]] : selectedColor;
-        CGContextSaveGState(context); CGContextSetAlpha(context, alpha); [color setStroke]; [color setFill];
-        UIBezierPath *path = UIBezierPath.bezierPath; path.lineWidth = [self.configuration[@"LineWidth"] doubleValue]; path.lineCapStyle = kCGLineCapRound; path.lineJoinStyle = kCGLineJoinRound;
-        for (NSUInteger i=0;i<points.count;i++) { CGPoint p = [points[i][@"point"] CGPointValue]; if (i) [path addLineToPoint:p]; else [path moveToPoint:p]; }
-        [path stroke];
-        CGPoint last = [points.lastObject[@"point"] CGPointValue]; NSString *style = self.configuration[@"Style"];
-        CGContextSetAlpha(context, materialAlpha);
-        if (materialAlpha <= 0) { /* Explicit zero draws no artwork fallback. */ }
-        else if ([style isEqualToString:@"focus"]) {
-            CGContextStrokeEllipseInRect(context,CGRectMake(last.x-13,last.y-13,26,26)); CGContextFillEllipseInRect(context,CGRectMake(last.x-4,last.y-4,8,8));
-        } else {
-            CGFloat size = [style isEqualToString:@"gif"] ? [self.configuration[@"GIFSize"] doubleValue] : 42;
-            CGFloat y = last.y - size/2; if ([self.configuration[@"Position"] isEqualToString:@"above"]) y -= size/2 + 8;
-            UIImage *image = self.art;
-            if (image.images.count) image = image.images[(NSUInteger)(fmod(now * [self.configuration[@"GIFSpeed"] doubleValue], image.duration)/image.duration*image.images.count) % image.images.count];
-            if (image) [image drawInRect:CGRectMake(last.x-size/2,y,size,size)];
-            else CGContextFillEllipseInRect(context,CGRectMake(last.x-5,last.y-5,10,10));
+        NSArray *samples = contact[@"points"];
+        NSUInteger count = MIN(samples.count, (NSUInteger)PGTVisualMaximumSamples);
+        if (!count) continue;
+        CGPoint points[PGTVisualMaximumSamples];
+        CFTimeInterval times[PGTVisualMaximumSamples];
+        for (NSUInteger i=0;i<count;i++) {
+            NSDictionary *sample = samples[samples.count-count+i];
+            points[i] = [sample[@"point"] CGPointValue]; times[i] = [sample[@"time"] doubleValue];
         }
-        CGContextRestoreGState(context);
-        if ([self.configuration[@"GestureCaptions"] boolValue]) [PGTText(@"滑动",@"Swipe") drawAtPoint:CGPointMake(last.x+16,last.y+16) withAttributes:@{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1],NSForegroundColorAttributeName:color}];
+        UIColor *color = PGTVisualColor(settings[@"TrailColor"], [contact[@"color"] unsignedIntegerValue], multicolor, style);
+        CGFloat width = [settings[@"LineWidth"] doubleValue];
+        PGTDrawVisualTrail(context, points, times, count, now, duration, width, [settings[@"Opacity"] doubleValue], color, style, theme);
+        CGFloat endFade = [contact[@"ended"] boolValue] ? MAX(0,1-(now-times[count-1])/.2) : 1;
+        CGFloat materialAlpha = [settings[@"MaterialOpacity"] doubleValue] * endFade;
+        CGPoint last = points[count-1];
+        CGFloat size = [settings[@"GIFSize"] doubleValue];
+        PGTDrawExtraTouchRing(context, last, size, width, materialAlpha, color, [settings[@"HideTouchCircle"] boolValue]);
+        UIImage *image = self.art;
+        if (image.images.count && image.duration > 0) {
+            NSTimeInterval elapsed = MAX(0,now-[contact[@"began"] doubleValue]);
+            image = image.images[(NSUInteger)(fmod(elapsed * [settings[@"GIFSpeed"] doubleValue], image.duration)/image.duration*image.images.count) % image.images.count];
+        }
+        PGTDrawVisualArtwork(image, last, size, [settings[@"Position"] isEqualToString:@"above"], materialAlpha);
+        if ([settings[@"GestureCaptions"] boolValue]) [PGTText(@"滑动",@"Swipe") drawAtPoint:CGPointMake(last.x+16,last.y+16) withAttributes:@{NSFontAttributeName:[UIFont preferredFontForTextStyle:UIFontTextStyleCaption1],NSForegroundColorAttributeName:color}];
     }
 }
 @end

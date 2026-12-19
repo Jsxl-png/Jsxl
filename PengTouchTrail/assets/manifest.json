@@ -16,6 +16,7 @@
     "verification": "Target only; not a claim that all devices or jailbreaks have been tested"
   },
   "license": "docs/LICENSE-assets.md",
+  "visualReference": "User-provided video guides broad appearance only; all bundled styles and trails are original drawings, not pixel copies or included third-party GIFs.",
   "defaults": {
     "style": "focus",
     "sizePt": 33,
@@ -24,8 +25,10 @@
     "trailSeconds": 0.35,
     "lineWidthPt": 3.5,
     "opacity": 0.35,
-    "color": "#7954D4",
-    "multiColor": false
+    "color": "theme",
+    "multiColor": false,
+    "materialOpacity": 1,
+    "hideTouchCircle": false
   },
   "runtimeStyles": {
     "focus": "assets/styles/focus.png",
@@ -175,43 +178,43 @@
     },
     {
       "path": "assets/source/draw_artwork.py",
-      "bytes": 8011,
-      "sha256": "aa2bf8570036514d657d07a799c0da17e67c26a00c9727e7df19a7b536c2cc0c",
+      "bytes": 8259,
+      "sha256": "15c7d28c82aeb85da4ac56ed134dd9fc84926578a68ac9da0f3b40fd667f59b3",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
     {
       "path": "assets/source/focus.svg",
-      "bytes": 698,
-      "sha256": "4524eee0f088082d4b9be640ef54bf96df81103845fcd14e3e2eaf3f87629dbd",
+      "bytes": 527,
+      "sha256": "6fc00a234667e8169c8ee22a7c438825c4963c0cc1679572362e8d04d976438c",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
     {
       "path": "assets/source/inventory_assets.py",
-      "bytes": 3758,
-      "sha256": "a2045b2bf784893ff5c10d93347d178181fc058c8948a532e96057577e839b5e",
+      "bytes": 3970,
+      "sha256": "349aa7e40de5865ba88c5d9c86f70a2c823313d4dee3d132c66601a50112a2b4",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
     {
       "path": "assets/source/jellyfish.svg",
-      "bytes": 1308,
-      "sha256": "5456878ec7616a5c15f0fe04a671af9e771e162d9815521f13061fba29b9a845",
+      "bytes": 1385,
+      "sha256": "07609ec2b476d6cee6732428007a9da8295edd66accfbc7a4d170f2ca374ad47",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
     {
       "path": "assets/source/starlight.svg",
-      "bytes": 692,
-      "sha256": "fdbf4d2b979a8e67b41571d72e1b70ae2d1c2edf8ad46b9de95b88275bd2dce4",
+      "bytes": 663,
+      "sha256": "80fd870dd63ddfd140111413e419210fdc309dffe529140dbde6efd4db8da7fd",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
     {
       "path": "assets/source/tiger.svg",
-      "bytes": 1300,
-      "sha256": "4655108c027804aee35f56e5115a721f178e6173d4f240ab79d5a6fff85fea47",
+      "bytes": 1346,
+      "sha256": "bb4b09375b0296ea9da35b27d18eb87ef9e22adb51212a0e430799afe098f97c",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg"
     },
@@ -238,8 +241,8 @@
     },
     {
       "path": "assets/store/original-artwork-sheet.png",
-      "bytes": 86224,
-      "sha256": "ef5f215d8dbab56ddf2a9de98bc9f2b95392c2cf10fc8627799ef12758eb3468",
+      "bytes": 89482,
+      "sha256": "8a36c2d3ea0d08cd9ef0406c9f50b0b37c11ccd032243140d1951c23ea359341",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 1200,
@@ -249,8 +252,8 @@
     },
     {
       "path": "assets/styles/focus-preview.png",
-      "bytes": 18214,
-      "sha256": "8ab0911815984afec2cb9b31c60a1c18aea3182b99357ae500c80ea85f1667a5",
+      "bytes": 18630,
+      "sha256": "116d5683d3d0a79b8aaeeb1e2960f60255ce356e7a80a42d912b29b8fbef7427",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 256,
@@ -271,8 +274,8 @@
     },
     {
       "path": "assets/styles/focus.png",
-      "bytes": 1688,
-      "sha256": "e933c8fdcff4c493d061586167eb81298cebe8df2c1700d642c93b93577d61c8",
+      "bytes": 1761,
+      "sha256": "aeb8235e2629c5f641515895f689205f7d31ccd65f93aac954decfbc1d137433",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 33,
@@ -293,8 +296,8 @@
     },
     {
       "path": "assets/styles/focus@2x.png",
-      "bytes": 3876,
-      "sha256": "3d806ad6c87c55c6397add1eefeecad868990a90d65320794d4483a100d50b86",
+      "bytes": 4193,
+      "sha256": "ffa673cf7f6ad5dcb6dee29bbe55987a7bd0907bfe806f9bbea5f061f4b7f7b7",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 66,
@@ -315,8 +318,8 @@
     },
     {
       "path": "assets/styles/focus@3x.png",
-      "bytes": 6236,
-      "sha256": "77e9ef828861133b69b6eb0de89e436195eb892fe08a93649a9be9e7ee5614ae",
+      "bytes": 6851,
+      "sha256": "1847c7ee603cf13c9926fb67593949047fe098f29f817d280d901693bc07eb03",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 99,
@@ -337,8 +340,8 @@
     },
     {
       "path": "assets/styles/jellyfish-preview.png",
-      "bytes": 18275,
-      "sha256": "14f0110cd9e3e2d6b7c53f8894bd37580482677a2f9ca5f17860be0166e1eef4",
+      "bytes": 20128,
+      "sha256": "b31d57c7604efbb4adb905c4607cb82ab935404e96f3e57de889a6f622f3fbb0",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 256,
@@ -359,8 +362,8 @@
     },
     {
       "path": "assets/styles/jellyfish.png",
-      "bytes": 1647,
-      "sha256": "db634947f4d9c633859e8c59b083b4f7374dbb4bcbb9d0b7aeee5591b3a8c4b2",
+      "bytes": 1701,
+      "sha256": "d72e83ea6d35a5f503d0ddafce4b90ed94bdac932ebf045e0e4cc28a4a218b00",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 33,
@@ -381,8 +384,8 @@
     },
     {
       "path": "assets/styles/jellyfish@2x.png",
-      "bytes": 3952,
-      "sha256": "2269d1129cdc7b6d9507c2bb4bc2f50abacfeec3f491a68739ef97c2f651ba6f",
+      "bytes": 4280,
+      "sha256": "da165271021e1f2b83487eddd8049fbd8bec9d9eff7d378fcf48750111a9f72f",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 66,
@@ -403,8 +406,8 @@
     },
     {
       "path": "assets/styles/jellyfish@3x.png",
-      "bytes": 6420,
-      "sha256": "b38f073f83ce4c76cbcf7454db63fd4999df3ea00c214f847e955e3ab19d8c1a",
+      "bytes": 7088,
+      "sha256": "bdc51f4d42e070c4c8fd8b4968d6adcde56374873ebc12b6ebc194b7ddde04dd",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 99,
@@ -425,8 +428,8 @@
     },
     {
       "path": "assets/styles/starlight-preview.png",
-      "bytes": 16778,
-      "sha256": "1b41ca3e660b29ff0d56db0da2568f5705c4e0c6cb10e712d8820d65c8714c85",
+      "bytes": 16124,
+      "sha256": "11e0f491ad07ecf29b97efdeb41a4356a316f5656a0bc8c0634ac250ea838431",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 256,
@@ -447,8 +450,8 @@
     },
     {
       "path": "assets/styles/starlight.png",
-      "bytes": 1577,
-      "sha256": "3fa96d46fca7679eb6bbb1fc490a3e41988d4ea28db7adb8eed8c8b340af4e44",
+      "bytes": 1404,
+      "sha256": "e55eba14d63534de68e0d1aeca4662aa8201ee3f32e47e57f071b96c11e6f191",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 33,
@@ -469,8 +472,8 @@
     },
     {
       "path": "assets/styles/starlight@2x.png",
-      "bytes": 3755,
-      "sha256": "093f4abf38f88be4fa0b73f048c621c4950136d07d242b92a70d87e8c6ec775e",
+      "bytes": 3393,
+      "sha256": "c48495fb85dbf746b42832d5d13ce4c4e316e4525ef7f8b2ec71f0c85d02ed30",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 66,
@@ -491,8 +494,8 @@
     },
     {
       "path": "assets/styles/starlight@3x.png",
-      "bytes": 6055,
-      "sha256": "cff7de69f34772ea1e8a659c07e02d4bc4393bdfc1718bf0c8a599b52afda2cf",
+      "bytes": 5785,
+      "sha256": "043df0f571d012a79d0429ca77b1c71d724c7957004926d229d2bd287f3c5da0",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 99,
@@ -513,8 +516,8 @@
     },
     {
       "path": "assets/styles/tiger-preview.png",
-      "bytes": 15943,
-      "sha256": "09894be8c647710a7630b326d34539c96918f5cb2f93200e7cc6ab2797c31391",
+      "bytes": 16547,
+      "sha256": "8f38955280478ff57623783b377eec91bd8110fd346431a0377b025f7f9bf1ee",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 256,
@@ -535,8 +538,8 @@
     },
     {
       "path": "assets/styles/tiger.png",
-      "bytes": 1852,
-      "sha256": "4a4fb535fb41433bfa6ed46e19fc7ad74fffde21515c2df72b7afc9b7061c718",
+      "bytes": 1914,
+      "sha256": "080329c836b8f24a9d9e04fcd90deb8df5b175e8b7c7b00e5b2c7ebdb33a1592",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 33,
@@ -557,8 +560,8 @@
     },
     {
       "path": "assets/styles/tiger@2x.png",
-      "bytes": 4187,
-      "sha256": "ed27ff781c5056071bc5d4115d024ec6dec5fa8e871ebdff52deccedebd1e108",
+      "bytes": 4441,
+      "sha256": "d72b66fd1a7e4a522a955cacb7f0246078f8742ed13109c528af2076994158bb",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 66,
@@ -579,8 +582,8 @@
     },
     {
       "path": "assets/styles/tiger@3x.png",
-      "bytes": 6599,
-      "sha256": "6c176766379d00076d8f07974dc585e127d610bc11616ca21f1445729a459e6f",
+      "bytes": 7116,
+      "sha256": "3fd8069c790249a6b94c1452874175c7dbe45707f317c1d716a68d6944216555",
       "origin": "Original project artwork or original authoring source; no third-party screenshot pixels",
       "authorCredit": "Pgg",
       "width": 99,

@@ -94,7 +94,11 @@ int main(void) {
         self.assertLess(load,consume);self.assertLess(consume,publish);self.assertLess(publish,callback_end)
     def test_capture_gate_precedes_render_and_animation_publication(self):
         ov=(R/'runtime/PGTOverlay.m').read_text();draw=ov[ov.index('- (void)drawRect:'):]
-        self.assertLess(draw.index('!self.permissionCheck()'),draw.index('image drawInRect:'))
+        renderer=(R/'shared/PGTVisualRenderer.h').read_text()
+        self.assertLess(draw.index('!self.permissionCheck()'),draw.index('PGTDrawVisualTrail('))
+        self.assertIn('PGTDrawVisualTrail(',draw);self.assertIn('PGTDrawVisualArtwork(',draw)
+        self.assertIn('PGTDrawExtraTouchRing(',draw)
+        self.assertIn('!PGTVisualTailVisible(opacity)',renderer)
         rt=(R/'runtime/PGTRuntime.m').read_text();schedule=rt[rt.index('- (void)scheduleGIFForTouchDemand'):rt.index('- (UIWindowScene *)sceneForSource:')]
         self.assertLess(schedule.index('if (![self permitted])'),schedule.index('publishAnimation:animation'))
     def test_managed_file_limits_and_no_extension_trust(self):
@@ -102,11 +106,15 @@ int main(void) {
         for text in ('PGTNormalizeImport','CGImageSourceGetType','width * height <= 12000000','kCGImageSourceCreateThumbnailWithTransform','kCGImageSourceThumbnailMaxPixelSize:@512','PGTResolveName','O_NOFOLLOW','physical.count >= 50'):
             self.assertIn(text,s)
         rt=(R/'runtime/PGTGIF.m').read_text()
-        for text in ('PGTMaterialExtentValid(width, height, count, gif)','memcmp(bytes, pngMagic, 8)','CFSTR("public.png")','before.st_nlink != 1'):
+        for text in ('PGTMaterialExtentValid(width, height, count, gif)','memcmp(bytes, pngMagic, 8)','CFSTR("public.png")','before.st_nlink != 1','CGImageGetWidth(image) != width || CGImageGetHeight(image) != height'):
             self.assertIn(text,rt)
+        self.assertIn('iw == w && ih == h',s)
     def test_four_builtin_styles_and_explicit_bundle_lookup(self):
         ov=(R/'runtime/PGTOverlay.m').read_text()
-        self.assertIn('pathForResource:style ofType:@"png" inDirectory:@"styles"',ov)
+        self.assertIn('PGTVisualArtwork(bundle, style)',ov)
+        renderer=(R/'shared/PGTVisualRenderer.h').read_text()
+        self.assertIn('for (NSString *directory in @[@"styles",@"assets/styles"])',renderer)
+        self.assertIn('pathForResource:style ofType:@"png" inDirectory:directory',renderer)
         for name in ('focus','jellyfish','tiger','starlight'):
             self.assertTrue((R/'assets/styles'/f'{name}.png').is_file())
     def test_independent_opacity_zero_and_legacy_migration(self):
@@ -115,19 +123,29 @@ int main(void) {
         self.assertIn('slider:@"MaterialOpacity" title:PGTText(@"素材不透明度"',ui)
         self.assertIn('@"Opacity":@[@0.0,@1]',cfg);self.assertIn('@"MaterialOpacity":@[@0.0,@1]',cfg)
         self.assertIn('if (!values[@"MaterialOpacity"]',cfg)
-        self.assertIn('PGTStyleKeys().count && !snapshot[@"MaterialOpacity"]',prefs)
+        self.assertIn('BOOL optional = [key isEqualToString:@"MaterialOpacity"] || [key isEqualToString:@"HideTouchCircle"]',prefs)
+        self.assertIn('if (!snapshot[key] && !optional) return NO',prefs)
         self.assertIn('!raw && [key isEqualToString:@"MaterialOpacity"]',prefs)
+        ov=(R/'runtime/PGTOverlay.m').read_text();support=(R/'prefs/PGTPrefsSupport.m').read_text()
         draw=ov[ov.index('- (void)drawRect:'):]
+        self.assertIn('PGTDrawVisualTrail(context, finger->points',draw)
+        self.assertIn('PGTDrawExtraTouchRing(context, finger.location',draw)
+        self.assertIn('PGTDrawVisualArtwork(image, finger.location',draw)
         self.assertIn('CGFloat opacity = [settings[@"Opacity"] doubleValue]',draw)
         self.assertIn('CGFloat materialOpacity = [settings[@"MaterialOpacity"] doubleValue]',draw)
-        self.assertLess(draw.index('if (materialOpacity <= 0) continue'),draw.index('UIImage *image = _animation'))
-        preview=prefs[prefs.index('- (void)drawRect:'):]
-        self.assertIn('CGFloat alpha = [self.configuration[@"Opacity"] doubleValue]',preview)
-        self.assertIn('CGFloat materialAlpha = [self.configuration[@"MaterialOpacity"] doubleValue]',preview)
+        self.assertIn('if (endFade <= 0 || materialOpacity <= 0) continue',draw)
+        preview=support[support.index('- (void)drawRect:'):]
+        self.assertIn('PGTDrawVisualTrail(context, points, times, count',preview)
+        self.assertIn('[settings[@"Opacity"] doubleValue]',preview)
+        self.assertIn('[settings[@"MaterialOpacity"] doubleValue] * endFade',preview)
+        self.assertIn('PGTDrawVisualArtwork(image, last, size',preview)
     def test_custom_color_picker_shared_validation(self):
-        ui=(R/'prefs/PGTPrefsController.m').read_text()
+        ui=(R/'prefs/PGTPrefsController.m').read_text();ov=(R/'runtime/PGTOverlay.m').read_text()
         self.assertIn('picker.supportsAlpha = NO',ui);self.assertIn('minimum:0 maximum:1',ui)
-        for file in ('shared/PGTConfig.m','prefs/PGTPrefsSupport.m','runtime/PGTOverlay.m'):
-            self.assertIn('PGTHexColorRGB',(R/file).read_text())
+        self.assertIn('PGTHexColorRGB',(R/'shared/PGTConfig.m').read_text())
+        self.assertIn('PGTHexColorRGB',(R/'prefs/PGTPrefsSupport.m').read_text())
+        renderer=(R/'shared/PGTVisualRenderer.h').read_text()
+        self.assertIn('PGTHexColorRGB(name.UTF8String, &rgb)',renderer)
+        self.assertIn('PGTVisualColor(settings[@"TrailColor"]',ov)
         self.assertIn('@"Opacity":@[@0.0,@1]',(R/'shared/PGTConfig.m').read_text())
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -32,6 +32,12 @@ jobs:
           python3 -O scripts/test-media-continuity.py
           python3 scripts/test-import-presentation.py
           python3 -O scripts/test-import-presentation.py
+          python3 scripts/test-runtime-hook-gating.py
+          python3 -O scripts/test-runtime-hook-gating.py
+          python3 scripts/test-beta3-library-ui.py
+          python3 -O scripts/test-beta3-library-ui.py
+          python3 scripts/test-beta3-render-contracts.py
+          python3 -O scripts/test-beta3-render-contracts.py
       - name: Preview JavaScript syntax
         working-directory: PengTouchTrail
         run: |

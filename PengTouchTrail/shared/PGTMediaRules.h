@@ -5,6 +5,11 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+// Actual compressed input bytes; decode limits remain independent below.
+static const uint64_t PGTMediaByteLimit = UINT64_C(30) * 1024 * 1024;
+static inline bool PGTMediaByteCountValid(uint64_t bytes) {
+    return bytes > 0 && bytes <= PGTMediaByteLimit;
+}
 static inline int PGTHexDigit(unsigned char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;

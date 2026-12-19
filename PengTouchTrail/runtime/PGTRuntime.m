@@ -413,30 +413,34 @@ __attribute__((constructor)) static void PGTInitialize(void) {
         if (!PGTSupportedProcess()) return;
         dispatch_async(dispatch_get_main_queue(), ^{
             PGTHookMessageFunction hook = PGTHookFunction();
+            if (!hook) return;
             NSInteger homeButtonType = 0;
-            if (!hook || !PGTHomeButtonType(&homeButtonType)) return;
+            BOOL homeButtonTypeKnown = PGTHomeButtonType(&homeButtonType);
+            BOOL installLegacyDispatch = PGTLegacyDispatchHookRequired(homeButtonTypeKnown, homeButtonType);
             Class gestureWindow = NSClassFromString(@"_UISystemGestureWindow");
             if (!gestureWindow || ![gestureWindow isSubclassOfClass:UIWindow.class]) return;
             SEL send = @selector(sendEvent:);
             Method sendMethod = class_getInstanceMethod(gestureWindow, send);
             if (!PGTMethodMatches(sendMethod, 'v', 3)) return;
-            Class gestureManager = Nil;
-            SEL dispatch = NSSelectorFromString(@"_dispatchModeForExternalGestureCompletion");
-            Method dispatchMethod = NULL;
-            if (homeButtonType == 1) {
-                gestureManager = NSClassFromString(@"__UISystemGestureManager");
-                dispatchMethod = class_getInstanceMethod(gestureManager, dispatch);
-                if (!PGTMethodMatches(dispatchMethod, 'C', 2)) return;
-            }
-            // Preserve callable originals even if an injector unexpectedly refuses
-            // a hook. Missing prerequisites cause no class/method modification.
-            if (homeButtonType == 1) {
-                PGTOriginalDispatchMode = (unsigned char (*)(id, SEL))method_getImplementation(dispatchMethod);
-                hook(gestureManager, dispatch, (IMP)PGTDispatchMode, (IMP *)&PGTOriginalDispatchMode);
-            }
+
+            // This is the primary runtime path and does not depend on the optional
+            // physical-Home-button workaround or MobileGestalt being readable.
             PGTOriginalSendEvent = (void (*)(id, SEL, UIEvent *))method_getImplementation(sendMethod);
             hook(gestureWindow, send, (IMP)PGTSendEvent, (IMP *)&PGTOriginalSendEvent);
             PGTController = [[PGTRuntime alloc] init];
+
+            // Match upstream: query the legacy dispatch hook only for a known
+            // HomeButtonType == 1 device. Missing/changed private API disables
+            // this optional workaround, without suppressing sendEvent forwarding.
+            if (installLegacyDispatch) {
+                Class gestureManager = NSClassFromString(@"__UISystemGestureManager");
+                SEL dispatch = NSSelectorFromString(@"_dispatchModeForExternalGestureCompletion");
+                Method dispatchMethod = gestureManager ? class_getInstanceMethod(gestureManager, dispatch) : NULL;
+                if (PGTMethodMatches(dispatchMethod, 'C', 2)) {
+                    PGTOriginalDispatchMode = (unsigned char (*)(id, SEL))method_getImplementation(dispatchMethod);
+                    hook(gestureManager, dispatch, (IMP)PGTDispatchMode, (IMP *)&PGTOriginalDispatchMode);
+                }
+            }
         });
     }
 }

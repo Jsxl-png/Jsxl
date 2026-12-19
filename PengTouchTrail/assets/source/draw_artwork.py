@@ -3,7 +3,7 @@ Only emits brand artwork (not native source or a package build script).
 SVG paths are authored here; no reference-image pixels or third-party art are used.
 """
 from pathlib import Path
-import subprocess, math
+import subprocess, math, sys
 from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[1]
 for sub in ('source', 'icons', 'styles', 'store', 'gif'):
@@ -32,83 +32,84 @@ icon=svg('''<g clip-path="url(#icon-clip)"><rect width="1024" height="1024" rx="
 <circle cx="278" cy="283" r="11" fill="#cfc0ff"/>
 <path d="M408 218v26m-13-13h26" stroke="#d1c4ff" stroke-width="7" stroke-linecap="round"/>
 </g>''',1024,'<clipPath id="icon-clip"><rect width="1024" height="1024" rx="224"/></clipPath><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#8f70ef"/><stop offset=".52" stop-color="#7152d5"/><stop offset="1" stop-color="#4b329b"/></linearGradient>')
-source=emit('brand-icon.svg',icon)
-for name,size in [('icon.png',60),('icon@2x.png',120),('icon@3x.png',180),('settings-icon.png',29),('settings-icon@2x.png',58),('settings-icon@3x.png',87)]:
-    raster(source,ROOT/'icons'/name,size)
-raster(source,ROOT/'store'/'marketplace-icon-1024.png',1024)
+if '--styles-only' not in sys.argv:
+    source=emit('brand-icon.svg',icon)
+    for name,size in [('icon.png',60),('icon@2x.png',120),('icon@3x.png',180),('settings-icon.png',29),('settings-icon@2x.png',58),('settings-icon@3x.png',87)]:
+        raster(source,ROOT/'icons'/name,size)
+    raster(source,ROOT/'store'/'marketplace-icon-1024.png',1024)
 
 art={
-'focus':svg('''<circle cx="128" cy="128" r="92" fill="#8a65e6" opacity=".08"/>
-<circle cx="128" cy="128" r="84" stroke="#7354ce" stroke-width="8" fill="none" stroke-dasharray="350 36 80 62" transform="rotate(-65 128 128)"/>
-<circle cx="128" cy="128" r="57" fill="#e9e0ff" stroke="#a69ae2" stroke-width="4"/>
-<circle cx="128" cy="128" r="33" fill="#7bd9c2" stroke="#fff" stroke-width="7"/>
-<circle cx="119" cy="117" r="8" fill="#fff" opacity=".8"/>
-<path d="M128 24v15M128 217v15M24 128h15M217 128h15" stroke="#7354ce" stroke-width="7" stroke-linecap="round"/>
-<circle cx="199" cy="69" r="9" fill="#7bd9c2"/>'''),
-'jellyfish':svg('''<path d="M63 145C59 185 88 176 77 213M100 151C86 185 122 184 106 223M138 151C119 192 157 183 145 217M175 145C171 175 198 181 180 205" fill="none" stroke="#6dbfae" stroke-width="12" stroke-linecap="round"/>
-<path d="M78 143C73 178 101 178 91 205M123 151C108 188 139 185 125 218M159 145C151 177 181 180 164 212" fill="none" stroke="#a58bdf" stroke-width="10" stroke-linecap="round"/>
-<path d="M43 130C43 73 78 32 128 32S213 73 213 130C213 153 194 158 177 145C161 162 145 161 128 147C111 161 95 162 79 145C61 158 43 153 43 130Z" fill="url(#j)" stroke="#6f55b3" stroke-width="7"/>
-<path d="M63 107C68 74 94 52 121 52" fill="none" stroke="#fff" stroke-width="10" opacity=".75" stroke-linecap="round"/>
-<ellipse cx="99" cy="121" rx="5" ry="8" fill="#44356b"/><ellipse cx="157" cy="121" rx="5" ry="8" fill="#44356b"/>
-<path d="M119 132Q128 141 137 132" fill="none" stroke="#44356b" stroke-width="5" stroke-linecap="round"/>
-<ellipse cx="80" cy="134" rx="10" ry="5" fill="#e6a4cb"/><ellipse cx="176" cy="134" rx="10" ry="5" fill="#e6a4cb"/>
-<circle cx="184" cy="69" r="9" fill="#b9fae8"/>''',defs='<linearGradient id="j" x2=".6" y2="1"><stop stop-color="#bfabea"/><stop offset="1" stop-color="#b1e6e1"/></linearGradient>'),
-'tiger':svg('''<circle cx="65" cy="66" r="34" fill="#efad60" stroke="#785054" stroke-width="7"/><circle cx="191" cy="66" r="34" fill="#efad60" stroke="#785054" stroke-width="7"/>
-<circle cx="65" cy="66" r="18" fill="#e8a29d"/><circle cx="191" cy="66" r="18" fill="#e8a29d"/>
-<path d="M38 122C38 64 73 43 128 43S218 64 218 122V145C218 192 179 218 128 218S38 192 38 145Z" fill="#f3ba75" stroke="#785054" stroke-width="7"/>
-<path d="M107 46l7 36M149 46l-7 36M128 45v47M41 101l28 11M39 134l28 3M215 101l-28 11M217 134l-28 3" fill="none" stroke="#785054" stroke-width="10" stroke-linecap="round"/>
-<ellipse cx="97" cy="157" rx="37" ry="30" fill="#fff3db"/><ellipse cx="159" cy="157" rx="37" ry="30" fill="#fff3db"/>
-<path d="M117 147Q128 140 139 147L128 158Z" fill="#80515e"/>
-<path d="M128 158v10m0 0q-12 11-22 1m22-1q12 11 22 1" stroke="#80515e" stroke-width="5" fill="none" stroke-linecap="round"/>
-<path d="M83 126q9-10 18 0M155 126q9-10 18 0" fill="none" stroke="#633e4b" stroke-width="7" stroke-linecap="round"/>
-<path d="M66 174l13-2M177 172l13 2" stroke="#e5a0a0" stroke-width="8" stroke-linecap="round"/>
-<path d="M103 199q25 12 50 0" fill="none" stroke="#fff3db" stroke-width="9" stroke-linecap="round"/>'''),
-'starlight':svg('''<circle cx="128" cy="128" r="79" fill="#8b6ed4" opacity=".07"/>
-<path d="M128 22C136 83 154 106 222 128C158 140 142 161 128 234C114 165 92 143 34 128C96 109 114 85 128 22Z" fill="#c5b2f3" stroke="#7960b8" stroke-width="6" stroke-linejoin="round"/>
-<path d="M128 57L143 114L194 128L143 142L128 200L113 142L62 128L113 114Z" fill="#a1e9d4"/>
-<circle cx="128" cy="128" r="24" fill="#7354ce" stroke="#fff" stroke-width="6"/>
-<path d="M208 39l4 13 13 4-13 5-4 13-5-13-13-5 13-4Z" fill="#e5ba69"/>
-<circle cx="42" cy="201" r="8" fill="#a1e9d4"/><circle cx="199" cy="202" r="5" fill="#aa91dc"/>''')}
+# Original vectors redrawn from described traits; never reference-video pixels.
+'focus':svg('''<circle cx="128" cy="128" r="86" fill="#d9f7ff" opacity=".20"/>
+<circle cx="128" cy="128" r="83" fill="none" stroke="#2584aa" stroke-width="13"/>
+<circle cx="128" cy="128" r="65" fill="none" stroke="#ffffff" stroke-width="10"/>
+<circle cx="128" cy="128" r="48" fill="#dcf7ff" stroke="#339bca" stroke-width="11"/>
+<circle cx="128" cy="128" r="22" fill="#1683bc"/>
+<circle cx="121" cy="119" r="7" fill="#fff" opacity=".9"/>'''),
+'jellyfish':svg('''<g fill="none" stroke-linecap="round">
+<path d="M62 137C47 166 81 181 65 209M105 148C83 174 119 195 102 225M151 147C134 179 163 184 148 222M191 135C178 165 205 182 187 206" stroke="#6873c5" stroke-width="13"/>
+<path d="M62 137C47 166 81 181 65 209M151 147C134 179 163 184 148 222" stroke="#85e0f4" stroke-width="6"/>
+<path d="M84 146C66 177 101 184 84 220M128 151C111 182 139 196 125 230M173 144C158 173 187 189 170 218" stroke="#b4a2ef" stroke-width="11"/>
+</g>
+<path d="M36 127C36 68 75 29 128 29S220 68 220 127C220 150 204 158 185 143C169 160 147 162 128 147C109 162 87 160 71 143C51 158 36 150 36 127Z" fill="url(#j)" stroke="#6c66b3" stroke-width="7"/>
+<path d="M57 98C67 67 89 49 116 47" fill="none" stroke="#edfbff" stroke-width="11" opacity=".86" stroke-linecap="round"/>
+<ellipse cx="94" cy="118" rx="6" ry="9" fill="#414574"/><ellipse cx="162" cy="118" rx="6" ry="9" fill="#414574"/>
+<path d="M118 128Q128 139 138 128" fill="none" stroke="#54517d" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="76" cy="132" rx="13" ry="7" fill="#f39fc8"/><ellipse cx="180" cy="132" rx="13" ry="7" fill="#f39fc8"/>''',defs='<linearGradient id="j" x2=".35" y2="1"><stop stop-color="#aee8ff"/><stop offset=".62" stop-color="#c5b9f4"/><stop offset="1" stop-color="#bbb2ef"/></linearGradient>'),
+'tiger':svg('''<circle cx="62" cy="65" r="34" fill="#f7a33e" stroke="#80482d" stroke-width="7"/><circle cx="194" cy="65" r="34" fill="#f7a33e" stroke="#80482d" stroke-width="7"/>
+<circle cx="62" cy="65" r="19" fill="#ffd4aa"/><circle cx="194" cy="65" r="19" fill="#ffd4aa"/>
+<path d="M36 118C36 69 75 41 128 41S220 69 220 118V144C220 191 179 220 128 220S36 191 36 144Z" fill="#ffb34f" stroke="#80482d" stroke-width="7"/>
+<path d="M111 45l5 35M145 45l-5 35M128 43v49M104 63h48M39 101l28 11M37 133l29 3M217 101l-28 11M219 133l-29 3" fill="none" stroke="#6f402a" stroke-width="10" stroke-linecap="round"/>
+<path d="M77 123Q87 112 98 123M158 123Q169 112 180 123" fill="none" stroke="#543929" stroke-width="8" stroke-linecap="round"/>
+<ellipse cx="96" cy="163" rx="37" ry="30" fill="#fff2d8"/><ellipse cx="160" cy="163" rx="37" ry="30" fill="#fff2d8"/>
+<path d="M116 149Q128 141 140 149L128 160Z" fill="#774238"/><path d="M128 160v10m0 0q-12 11-23 0m23 0q12 11 23 0" fill="none" stroke="#774238" stroke-width="5" stroke-linecap="round"/>
+<ellipse cx="65" cy="157" rx="10" ry="6" fill="#ee9575"/><ellipse cx="191" cy="157" rx="10" ry="6" fill="#ee9575"/>
+<path d="M104 204Q128 213 152 204" fill="none" stroke="#fff2d8" stroke-width="10" stroke-linecap="round"/>'''),
+'starlight':svg('''<path d="M128 15C139 88 166 111 241 128C166 143 140 168 128 241C115 168 89 142 15 128C89 112 114 88 128 15Z" fill="#effbff" stroke="#517898" stroke-width="6"/>
+<path d="M128 36C139 96 158 115 219 128C158 141 139 160 128 220C116 160 97 141 36 128C97 115 116 96 128 36Z" fill="#82d5f7"/>
+<path d="M128 64L144 112L192 128L144 144L128 193L112 144L64 128L112 112Z" fill="#268dbc"/>
+<circle cx="128" cy="128" r="29" fill="#f4fdff" stroke="#ffffff" stroke-width="4"/><circle cx="128" cy="128" r="17" fill="#208bc1"/><circle cx="122" cy="121" r="5" fill="#e4fbff"/>''')}
 for name,text in art.items():
     source=emit(name+'.svg',text)
     for suffix,size in [('',33),('@2x',66),('@3x',99),('-preview',256)]:
         raster(source,ROOT/'styles'/(name+suffix+'.png'),size)
 
-# Original 16-frame orbit-star GIF. RGBA PNG sprite sheet preserves full alpha.
-# GIF palette index zero is reserved for transparent pixels.
-size=99
-frames=[]
-for n in range(16):
-    scale=4
-    frame=Image.new('RGBA',(size*scale,size*scale),(0,0,0,0))
-    d=ImageDraw.Draw(frame)
-    t=2*math.pi*n/16
-    cx=cy=49.5*scale
-    r=(20+2*math.sin(t))*scale
-    points=[]
-    for k in range(8):
-        a=-math.pi/2+k*math.pi/4
-        rr=r if k%2==0 else r*.35
-        points.append((cx+math.cos(a)*rr,cy+math.sin(a)*rr))
-    d.polygon(points,fill='#b8a1f2')
-    d.ellipse((cx-7*scale,cy-7*scale,cx+7*scale,cy+7*scale),fill='#96e9ce')
-    ox=cx+math.cos(t)*34*scale; oy=cy+math.sin(t)*34*scale
-    d.ellipse((ox-4*scale,oy-4*scale,ox+4*scale,oy+4*scale),fill='#7050ca')
-    frames.append(frame.resize((size,size),Image.Resampling.LANCZOS))
-sheet=Image.new('RGBA',(99*16,99))
-for i,frame in enumerate(frames):sheet.paste(frame,(i*99,0))
-sheet.save(ROOT/'gif'/'orbit-star-spritesheet.png')
-pal=[]
-for frame in frames:
-    p=frame.convert('RGB').quantize(colors=254)
-    # shift opaque palette entries by one; reserve 0 for transparency
-    old=p.getpalette()
-    q=Image.new('P',p.size,0);q.putpalette([0,0,0]+old[:762]+[0]*(768-765))
-    rgba=frame.load();pp=p.load();qq=q.load()
-    for y in range(size):
-        for x in range(size):
-            qq[x,y]=pp[x,y]+1 if rgba[x,y][3]>100 else 0
-    q.info['transparency']=0
-    pal.append(q)
-pal[0].save(ROOT/'gif'/'orbit-star.gif',save_all=True,append_images=pal[1:],duration=80,loop=0,transparency=0,disposal=2,optimize=False)
-print('Rendered original icon, 4 runtime styles, and 16-frame orbit-star GIF.')
+if '--styles-only' not in sys.argv:
+    # Original 16-frame orbit-star GIF. RGBA PNG sprite sheet preserves full alpha.
+    # GIF palette index zero is reserved for transparent pixels.
+    size=99
+    frames=[]
+    for n in range(16):
+        scale=4
+        frame=Image.new('RGBA',(size*scale,size*scale),(0,0,0,0))
+        d=ImageDraw.Draw(frame)
+        t=2*math.pi*n/16
+        cx=cy=49.5*scale
+        r=(20+2*math.sin(t))*scale
+        points=[]
+        for k in range(8):
+            a=-math.pi/2+k*math.pi/4
+            rr=r if k%2==0 else r*.35
+            points.append((cx+math.cos(a)*rr,cy+math.sin(a)*rr))
+        d.polygon(points,fill='#b8a1f2')
+        d.ellipse((cx-7*scale,cy-7*scale,cx+7*scale,cy+7*scale),fill='#96e9ce')
+        ox=cx+math.cos(t)*34*scale; oy=cy+math.sin(t)*34*scale
+        d.ellipse((ox-4*scale,oy-4*scale,ox+4*scale,oy+4*scale),fill='#7050ca')
+        frames.append(frame.resize((size,size),Image.Resampling.LANCZOS))
+    sheet=Image.new('RGBA',(99*16,99))
+    for i,frame in enumerate(frames):sheet.paste(frame,(i*99,0))
+    sheet.save(ROOT/'gif'/'orbit-star-spritesheet.png')
+    pal=[]
+    for frame in frames:
+        p=frame.convert('RGB').quantize(colors=254)
+        # shift opaque palette entries by one; reserve 0 for transparency
+        old=p.getpalette()
+        q=Image.new('P',p.size,0);q.putpalette([0,0,0]+old[:762]+[0]*(768-765))
+        rgba=frame.load();pp=p.load();qq=q.load()
+        for y in range(size):
+            for x in range(size):
+                qq[x,y]=pp[x,y]+1 if rgba[x,y][3]>100 else 0
+        q.info['transparency']=0
+        pal.append(q)
+    pal[0].save(ROOT/'gif'/'orbit-star.gif',save_all=True,append_images=pal[1:],duration=80,loop=0,transparency=0,disposal=2,optimize=False)
+    print('Rendered original icon, 4 runtime styles, and 16-frame orbit-star GIF.')

@@ -61,19 +61,12 @@
 }
 - (UIColor *)selectedColor { return [UIColor colorWithRed:0.43 green:0.29 blue:0.96 alpha:1]; }
 - (UIImage *)iconGlyph {
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(24,24), NO, 0);
-    [[UIColor whiteColor] setStroke];
-    UIBezierPath *trail = [UIBezierPath bezierPath];
-    trail.lineWidth = 2.4; trail.lineCapStyle = kCGLineCapRound; trail.lineJoinStyle = kCGLineJoinRound;
-    [trail moveToPoint:CGPointMake(3,17)];
-    [trail addCurveToPoint:CGPointMake(10,16) controlPoint1:CGPointMake(7,22) controlPoint2:CGPointMake(8,22)];
-    [trail addCurveToPoint:CGPointMake(19,6) controlPoint1:CGPointMake(12,7) controlPoint2:CGPointMake(12,5)];
-    [trail stroke];
-    [[UIColor whiteColor] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(15,2,8,8)] fill];
-    UIImage *image = UIGraphicsGetImageFromCurrentImageContext();
-    UIGraphicsEndImageContext();
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    // The settings-list row and the module use the same full-colour Pgg artwork.
+    // Bundle-relative lookup works after rootless/RootHide path relocation.
+    NSBundle *bundle = [NSBundle bundleForClass:PGTModule.class];
+    UIImage *image = [UIImage imageNamed:@"settings-icon" inBundle:bundle compatibleWithTraitCollection:nil];
+    if (!image) image = [UIImage systemImageNamed:@"hand.draw.fill"];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 - (UIImage *)selectedIconGlyph { return [self iconGlyph]; }
 @end

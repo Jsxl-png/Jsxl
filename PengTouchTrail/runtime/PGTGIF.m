@@ -10,7 +10,6 @@
 #import <math.h>
 #import <string.h>
 
-static const NSUInteger PGTGIFByteLimit = 8 * 1024 * 1024;
 static const uint64_t PGTGIFPixelLimit = 12000000;
 
 // O_NONBLOCK prevents a replaced FIFO/device from blocking SpringBoard before fstat.
@@ -34,7 +33,7 @@ static NSData *PGTReadManagedGIF(NSString *filename) {
     close(directory);
     if (fd < 0) return nil;
     struct stat before;
-    if (fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_uid != getuid() || before.st_nlink != 1 || (before.st_mode & 0022) || before.st_size < 14 || (uint64_t)before.st_size > PGTGIFByteLimit) { close(fd); return nil; }
+    if (fstat(fd, &before) || !S_ISREG(before.st_mode) || before.st_uid != getuid() || before.st_nlink != 1 || (before.st_mode & 0022) || before.st_size < 14 || !PGTMediaByteCountValid((uint64_t)before.st_size)) { close(fd); return nil; }
     NSMutableData *data = [NSMutableData dataWithCapacity:(NSUInteger)before.st_size];
     uint8_t bytes[16384];
     BOOL valid = YES;
@@ -43,7 +42,7 @@ static NSData *PGTReadManagedGIF(NSString *filename) {
         if (n < 0 && errno == EINTR) continue;
         if (n < 0) { valid = NO; break; }
         if (!n) break;
-        if (data.length + (NSUInteger)n > PGTGIFByteLimit) { valid = NO; break; }
+        if (data.length + (NSUInteger)n > PGTMediaByteLimit) { valid = NO; break; }
         [data appendBytes:bytes length:(NSUInteger)n];
     }
     struct stat after;

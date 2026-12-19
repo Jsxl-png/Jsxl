@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs></defs><circle cx="128" cy="128" r="92" fill="#8a65e6" opacity=".08"/>
-<circle cx="128" cy="128" r="84" stroke="#7354ce" stroke-width="8" fill="none" stroke-dasharray="350 36 80 62" transform="rotate(-65 128 128)"/>
-<circle cx="128" cy="128" r="57" fill="#e9e0ff" stroke="#a69ae2" stroke-width="4"/>
-<circle cx="128" cy="128" r="33" fill="#7bd9c2" stroke="#fff" stroke-width="7"/>
-<circle cx="119" cy="117" r="8" fill="#fff" opacity=".8"/>
-<path d="M128 24v15M128 217v15M24 128h15M217 128h15" stroke="#7354ce" stroke-width="7" stroke-linecap="round"/>
-<circle cx="199" cy="69" r="9" fill="#7bd9c2"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs></defs><circle cx="128" cy="128" r="86" fill="#d9f7ff" opacity=".20"/>
+<circle cx="128" cy="128" r="83" fill="none" stroke="#2584aa" stroke-width="13"/>
+<circle cx="128" cy="128" r="65" fill="none" stroke="#ffffff" stroke-width="10"/>
+<circle cx="128" cy="128" r="48" fill="#dcf7ff" stroke="#339bca" stroke-width="11"/>
+<circle cx="128" cy="128" r="22" fill="#1683bc"/>
+<circle cx="121" cy="119" r="7" fill="#fff" opacity=".9"/></svg>

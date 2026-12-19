@@ -31,7 +31,7 @@ BOOL PGTValidGIFFilename(id value) {
     dispatch_once(&once, ^{
         defaults = @{@"Enabled":@YES, @"OnlyCaptured":@YES, @"Paused":@NO, @"Language":@"auto",
                      @"Style":@"focus", @"GIFSize":@33, @"GIFSpeed":@.8,
-                     @"Position":@"center", @"GestureCaptions":@NO,
+                     @"Position":@"center", @"GestureCaptions":@NO, @"HideTouchCircle":@NO,
                      @"TrailColor":@"theme", @"Multicolor":@NO,
                      @"TrailDuration":@.35, @"LineWidth":@3.5, @"Opacity":@.35, @"MaterialOpacity":@1,
                      @"Blacklist":@[], @"GIFSelected":@""};
@@ -40,7 +40,7 @@ BOOL PGTValidGIFFilename(id value) {
 }
 + (BOOL)isValidValue:(id)value forKey:(NSString *)key {
     if (!value || ![self defaults][key]) return NO;
-    if ([@[@"Enabled", @"OnlyCaptured", @"Paused", @"GestureCaptions", @"Multicolor"] containsObject:key]) {
+    if ([@[@"Enabled", @"OnlyCaptured", @"Paused", @"GestureCaptions", @"Multicolor", @"HideTouchCircle"] containsObject:key]) {
         return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID();
     }
     NSDictionary *ranges = @{@"GIFSize":@[@16,@100], @"GIFSpeed":@[@.25,@3],

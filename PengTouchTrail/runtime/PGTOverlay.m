@@ -8,6 +8,7 @@
 #import "PGTGIF.h"
 #import "../shared/PGTConfig.h"
 #import "../shared/PGTMediaRules.h"
+#import "../shared/PGTVisualRenderer.h"
 #import <QuartzCore/QuartzCore.h>
 #import <math.h>
 #import <string.h>
@@ -90,18 +91,6 @@ static const NSTimeInterval PGTLostEndTimeout = 15;
 // Unlike upstream, do NOT request a secure context: artwork must appear in captures.
 @end
 
-static UIColor *PGTColor(NSString *name, NSUInteger index, BOOL multicolor) {
-    NSArray<NSString *> *names = @[@"purple",@"blue",@"orange",@"teal",@"pink",@"slate"];
-    if (multicolor) name = names[index % names.count];
-    uint32_t custom = 0;
-    if (PGTHexColorRGB(name.UTF8String, &custom)) return [UIColor colorWithRed:((custom >> 16) & 255) / 255.0 green:((custom >> 8) & 255) / 255.0 blue:(custom & 255) / 255.0 alpha:1];
-    NSDictionary<NSString *, NSArray<NSNumber *> *> *colors = @{
-        @"theme":@[@.48,@.34,@.91], @"purple":@[@.60,@.36,@.96],
-        @"blue":@[@.20,@.56,@1], @"orange":@[@1,@.57,@.21],
-        @"teal":@[@.16,@.78,@.73], @"pink":@[@1,@.38,@.66], @"slate":@[@.49,@.56,@.66]};
-    NSArray *rgb = colors[name] ?: colors[@"theme"];
-    return [UIColor colorWithRed:[rgb[0] doubleValue] green:[rgb[1] doubleValue] blue:[rgb[2] doubleValue] alpha:1];
-}
 static CGFloat PGTDistance(CGPoint a, CGPoint b) { return hypot(a.x - b.x, a.y - b.y); }
 static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chinese) {
     NSString *language = config.values[@"Language"];
@@ -161,14 +150,7 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     _animation = nil;
     NSString *style = configuration.values[@"Style"];
     if (![@[@"focus", @"jellyfish", @"tiger", @"starlight"] containsObject:style]) style = @"focus";
-    // Explicit file lookup avoids imageNamed's idiom/scale/cache resolution
-    // ambiguity for a dynamically found, non-main resource bundle.
-    NSString *path = [bundle pathForResource:style ofType:@"png" inDirectory:@"styles"];
-    _styleImage = path ? [UIImage imageWithContentsOfFile:path] : nil;
-    if (!_styleImage && bundle) {
-        path = [bundle pathForResource:@"focus" ofType:@"png" inDirectory:@"assets/styles"];
-        _styleImage = path ? [UIImage imageWithContentsOfFile:path] : nil;
-    }
+    _styleImage = PGTVisualArtwork(bundle, style);
     [self setNeedsDisplay];
 }
 - (void)publishAnimation:(PGTGIFAnimation *)animation {
@@ -350,39 +332,17 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     CGContextSetLineCap(context, kCGLineCapRound);
     CGContextSetLineJoin(context, kCGLineJoinRound);
     for (PGTFinger *finger in _fingers.allValues) {
-        UIColor *color = PGTColor(settings[@"TrailColor"], finger.colorSlot, [settings[@"Multicolor"] boolValue]);
-        for (NSUInteger i = 1; i < finger->count; i++) {
-            CGFloat fade = MAX(0, 1 - (now - finger->times[i]) / duration);
-            CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:opacity * fade].CGColor);
-            CGContextSetLineWidth(context, width);
-            CGContextMoveToPoint(context, finger->points[i - 1].x, finger->points[i - 1].y);
-            CGContextAddLineToPoint(context, finger->points[i].x, finger->points[i].y);
-            CGContextStrokePath(context);
-        }
+        PGTVisualStyle style = PGTVisualStyleForName(settings[@"Style"]);
+        BOOL multicolor = [settings[@"Multicolor"] boolValue];
+        UIColor *color = PGTVisualColor(settings[@"TrailColor"], finger.colorSlot, multicolor, style);
+        BOOL theme = !multicolor && [settings[@"TrailColor"] isEqualToString:@"theme"];
+        PGTDrawVisualTrail(context, finger->points, finger->times, finger->count, now, duration, width, opacity, color, style, theme);
         CGFloat endFade = finger.ended ? MAX(0, 1 - (now - finger.ended) / .2) : 1;
-        if (endFade <= 0) continue;
-        if (materialOpacity <= 0) continue; // No artwork, ring or fallback at zero.
-        // The touch ring belongs to the artwork, not to the trailing line.
-        CGContextSetStrokeColorWithColor(context, [color colorWithAlphaComponent:materialOpacity * endFade].CGColor);
-        CGContextSetLineWidth(context, MAX(1, width * .6));
-        CGFloat radius = MAX(7, size * .24);
-        CGContextStrokeEllipseInRect(context, CGRectMake(finger.location.x - radius, finger.location.y - radius, radius * 2, radius * 2));
-        if (materialOpacity <= 0) continue; // No artwork or fallback at zero.
+        if (endFade <= 0 || materialOpacity <= 0) continue;
+        CGFloat alpha = materialOpacity * endFade;
+        PGTDrawExtraTouchRing(context, finger.location, size, width, alpha, color, [settings[@"HideTouchCircle"] boolValue]);
         UIImage *image = _animation ? [_animation imageAtElapsedTime:now - finger.began speed:[settings[@"GIFSpeed"] doubleValue]] : _styleImage;
-        CGPoint center = finger.location;
-        if (above) center.y -= size * .5 + 14;
-        if (image && image.size.width > 0 && image.size.height > 0) {
-            CGFloat scale = size / MAX(image.size.width, image.size.height);
-            CGSize fitted = CGSizeMake(image.size.width * scale, image.size.height * scale);
-            [image drawInRect:CGRectMake(center.x - fitted.width * .5, center.y - fitted.height * .5, fitted.width, fitted.height) blendMode:kCGBlendModeNormal alpha:materialOpacity * endFade];
-        } else {
-            // Vector focus fallback also works when resource discovery fails.
-            CGContextSetStrokeColorWithColor(context, [UIColor.whiteColor colorWithAlphaComponent:materialOpacity * endFade].CGColor);
-            CGContextSetLineWidth(context, 2);
-            CGContextStrokeEllipseInRect(context, CGRectMake(center.x - size * .35, center.y - size * .35, size * .7, size * .7));
-            CGContextSetFillColorWithColor(context, [color colorWithAlphaComponent:materialOpacity * endFade * .5].CGColor);
-            CGContextFillEllipseInRect(context, CGRectMake(center.x - 3, center.y - 3, 6, 6));
-        }
+        PGTDrawVisualArtwork(image, finger.location, size, above, alpha);
     }
     if (_caption && now < _captionUntil) {
         NSDictionary *attributes = @{NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold], NSForegroundColorAttributeName:UIColor.whiteColor};
