@@ -100,7 +100,7 @@ int main(void) {
         self.assertIn('Unlisted files are not deleted directly.',still)
         self.assertIn('width * height <= 12000000',still);self.assertIn('kCGImageSourceThumbnailMaxPixelSize:@512',still)
     def test_assets_dimensions_manifest_and_brand_untouched(self):
-        from PIL import Image
+        import struct
         m=json.loads(source('assets/manifest.json'))
         self.assertIn('broad appearance only',m['visualReference'])
         self.assertFalse(m['defaults']['hideTouchCircle'])
@@ -108,8 +108,10 @@ int main(void) {
             self.assertEqual(hashlib.sha256((R/entry['path']).read_bytes()).hexdigest(),entry['sha256'],entry['path'])
         for style in ('focus','jellyfish','tiger','starlight'):
             for suffix,size in (('',33),('@2x',66),('@3x',99),('-preview',256)):
-                with Image.open(R/f'assets/styles/{style}{suffix}.png') as image:
-                    self.assertEqual(image.size,(size,size));self.assertEqual(image.mode,'RGBA')
+                data=(R/f'assets/styles/{style}{suffix}.png').read_bytes()
+                self.assertEqual(data[:8],bytes((137,80,78,71,13,10,26,10)))
+                self.assertEqual(struct.unpack_from('>II',data,16),(size,size))
+                self.assertEqual(data[24],8);self.assertEqual(data[25],6)
             svg=source(f'assets/source/{style}.svg');self.assertNotIn('<image',svg)
         self.assertFalse(m['defaults']['hideTouchCircle'])
         protected=['assets/source/brand-icon.svg','assets/store/marketplace-icon-1024.png']+[str(p.relative_to(R)) for p in (R/'assets/icons').glob('*')]
