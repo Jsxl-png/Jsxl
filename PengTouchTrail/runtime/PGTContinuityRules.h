@@ -8,8 +8,11 @@ static inline bool PGTKeepAppearanceTouches(bool wasPermitted, bool nowPermitted
 static inline bool PGTDuplicateTouch(double previousTimestamp, long previousPhase, double timestamp, long phase) {
     return previousTimestamp == timestamp && previousPhase == phase;
 }
-static inline bool PGTMayStartTouch(bool alreadyTracked, bool began, bool moved, bool mayResumeMoved) {
-    return alreadyTracked || began || (moved && mayResumeMoved);
+// A system gesture handoff can expose a real contact as Ended without its Began.
+// It is still safe to render that one accepted sample; privacy is checked by the
+// caller before this value-only continuity decision.
+static inline bool PGTMayStartTouch(bool alreadyTracked, bool began, bool moved, bool ended, bool mayResumeMoved) {
+    return alreadyTracked || began || ended || (moved && mayResumeMoved);
 }
 // The legacy dispatch-mode hook is an optional Home-button compatibility aid.
 // Unknown device capability must disable only this extra hook, never the core

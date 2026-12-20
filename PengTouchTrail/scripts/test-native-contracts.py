@@ -40,12 +40,12 @@ class NativeContracts(unittest.TestCase):
     def test_stale_resource_lookup_is_rejected(self):
         with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('PGTVisualArtwork(bundle, style)','PGTVisualArtwork(bundle, wrongStyle)'))
     def test_background_only_decode(self):
-        m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasActiveTouches',m)
+        m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasContent',m)
     def test_memory_release_and_backoff(self):
         m=method(self.rt,'memoryWarning');self.assertIn('_revision++',m);self.assertIn('CACurrentMediaTime() + 2.0',m);self.assertIn('_animation = nil',m)
     def test_moved_touch_can_recover_after_gate(self):
         m=method(self.ov[self.ov.index('@implementation PGTCanvasView'):],'consumeEvent')
-        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)',m)
+        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, phase == UITouchPhaseEnded, _mayResumeMovedTouch)',m)
         self.assertIn('resetForPrivacyLoss',m)
         self.assertLess(m.index('self.permissionCheck()'),m.index('PGTMayStartTouch'))
         self.assertNotIn('phase == UITouchPhaseStationary)',m)

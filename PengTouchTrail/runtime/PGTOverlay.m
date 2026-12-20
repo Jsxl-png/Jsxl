@@ -229,8 +229,9 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
             continue;
         }
         if (!finger) {
-            // A direct Moved touch proves an active physical contact even if SpringBoard's gesture handoff omitted Began.
-            if (!PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)) continue;
+            // A direct Moved or Ended touch proves an actual physical contact
+            // even if SpringBoard's gesture handoff omitted Began.
+            if (!PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, phase == UITouchPhaseEnded, _mayResumeMovedTouch)) continue;
             if (phase == UITouchPhaseBegan) _mayResumeMovedTouch = YES;
             if (_fingers.count >= PGTMaximumFingers) {
                 NSNumber *oldest = nil;

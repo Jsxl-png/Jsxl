@@ -38,11 +38,12 @@ int main(void) {
  CHECK(PGTDuplicateTouch(1,0,1,0));
  CHECK(!PGTDuplicateTouch(1,0,1,1));
  CHECK(!PGTDuplicateTouch(1,0,2,0));
- CHECK(PGTMayStartTouch(false,true,false,false));
- CHECK(PGTMayStartTouch(false,false,true,true));
- CHECK(!PGTMayStartTouch(false,false,true,false));
- CHECK(!PGTMayStartTouch(false,false,false,true));
- CHECK(PGTMayStartTouch(true,false,false,false));
+ CHECK(PGTMayStartTouch(false,true,false,false,false));
+ CHECK(PGTMayStartTouch(false,false,true,false,true));
+ CHECK(PGTMayStartTouch(false,false,false,true,false));
+ CHECK(!PGTMayStartTouch(false,false,true,false,false));
+ CHECK(!PGTMayStartTouch(false,false,false,false,true));
+ CHECK(PGTMayStartTouch(true,false,false,false,false));
  CHECK(PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,400,300,528,300,400,428,.0001));
  CHECK(!PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,400,300,400,428,272,300,.0001));
  CHECK(!PGTGeometryRelativeBasisEqual(0,0,128,0,0,128,0,0,256,0,0,256,.0001));
@@ -74,7 +75,7 @@ int main(void) {
         for text in ('!lockKnown || locked','OnlyCaptured','!foreground || [blacklist containsObject:foreground]','[self permitted]'):
             self.assertIn(text,rt)
         ov=(R/'runtime/PGTOverlay.m').read_text()
-        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, _mayResumeMovedTouch)',ov)
+        self.assertIn('PGTMayStartTouch(NO, phase == UITouchPhaseBegan, phase == UITouchPhaseMoved, phase == UITouchPhaseEnded, _mayResumeMovedTouch)',ov)
         self.assertIn('[self resetForPrivacyLoss]',ov)
     def test_photos_original_file_and_no_full_library_permission(self):
         ui=(R/'prefs/PGTPrefsController.m').read_text()
@@ -102,6 +103,7 @@ int main(void) {
         self.assertIn('PGTMediaWorkQueue()',controller)
         timer=support[support.index('- (void)startTimer'):support.index('- (void)addPoint',support.index('- (void)startTimer'))]
         point=support[support.index('- (void)addPoint'):support.index('- (void)touchesBegan',support.index('- (void)addPoint'))]
+        self.assertIn('1.0/60.0',timer)
         self.assertIn('[self setNeedsDisplay]',timer)
         self.assertNotIn('[self setNeedsDisplay]',point)
         self.assertIn('_displayLink.preferredFramesPerSecond = 120',overlay)

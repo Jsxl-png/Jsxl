@@ -257,9 +257,12 @@ static NSBundle *PGTAssetsBundle(void) {
     return _configuration.privacyValid && [values[@"Enabled"] boolValue] && ![values[@"Paused"] boolValue] && [values[@"Style"] isEqualToString:@"gif"] && PGTValidGIFFilename(values[@"GIFSelected"]);
 }
 - (void)scheduleGIFForTouchDemand {
-    // Called only after a permitted actual event leaves at least one active touch.
-    // No timer, display-link or draw path starts or performs any decode.
-    if (!_gifDirty || _decodeTask || _decodeAttemptRevision == _revision || CACurrentMediaTime() < _decodeNotBefore || ![self selectedGIFIsValid] || ![self permitted] || !_window.canvas.hasActiveTouches) return;
+    // Called only after a permitted actual event leaves a visible accepted touch
+    // sample (including a just-ended tap). No timer, display-link or draw path
+    // starts or performs any decode.
+    // A real tap may be delivered as Ended, so keep the visible accepted
+    // sample eligible for demand decoding during its normal fade window.
+    if (!_gifDirty || _decodeTask || _decodeAttemptRevision == _revision || CACurrentMediaTime() < _decodeNotBefore || ![self selectedGIFIsValid] || ![self permitted] || !_window.canvas.hasContent) return;
     NSUInteger revision = _revision;
     _decodeAttemptRevision = revision;
     NSString *filename = [_configuration.values[@"GIFSelected"] copy];

@@ -490,7 +490,7 @@ static NSData *PGTManagedData(NSString *identifier) {
 - (void)startTimer {
     if (self.timer) return;
     __weak typeof(self) weak = self;
-    self.timer = [NSTimer timerWithTimeInterval:1.0/30.0 repeats:YES block:^(NSTimer *timer) { (void)timer; [weak tick]; }];
+    self.timer = [NSTimer timerWithTimeInterval:1.0/60.0 repeats:YES block:^(NSTimer *timer) { (void)timer; [weak tick]; }];
     [NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];
     [self setNeedsDisplay];
 }
