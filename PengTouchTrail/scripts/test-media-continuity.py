@@ -92,7 +92,22 @@ int main(void) {
         publish=provider.index('dispatch_async(dispatch_get_main_queue()',consume)
         callback_end=provider.index('    }];',load)
         self.assertLess(load,consume);self.assertLess(consume,publish);self.assertLess(publish,callback_end)
-    def test_capture_gate_precedes_render_and_animation_publication(self):
+    def test_media_work_is_serial_and_redraws_are_coalesced(self):
+        support=(R/'prefs/PGTPrefsSupport.m').read_text(); controller=(R/'prefs/PGTPrefsController.m').read_text(); overlay=(R/'runtime/PGTOverlay.m').read_text()
+        self.assertIn('PGTMediaWorkQueue(void)',support)
+        self.assertIn('DISPATCH_QUEUE_SERIAL',support)
+        refresh=support[support.index('- (void)refresh {'):support.index('- (void)didMoveToWindow',support.index('- (void)refresh {'))]
+        self.assertIn('dispatch_async(PGTMediaWorkQueue()',refresh)
+        self.assertIn('self.artworkGeneration != generation',refresh)
+        self.assertIn('PGTMediaWorkQueue()',controller)
+        timer=support[support.index('- (void)startTimer'):support.index('- (void)addPoint',support.index('- (void)startTimer'))]
+        point=support[support.index('- (void)addPoint'):support.index('- (void)touchesBegan',support.index('- (void)addPoint'))]
+        self.assertIn('[self setNeedsDisplay]',timer)
+        self.assertNotIn('[self setNeedsDisplay]',point)
+        self.assertIn('_displayLink.preferredFramesPerSecond = 120',overlay)
+        consume=overlay[overlay.index('- (void)consumeEvent:'):overlay.index('- (void)updateGesturesAtTime:',overlay.index('- (void)consumeEvent:'))]
+        self.assertNotIn('[self setNeedsDisplay]',consume)
+
         ov=(R/'runtime/PGTOverlay.m').read_text();draw=ov[ov.index('- (void)drawRect:'):]
         renderer=(R/'shared/PGTVisualRenderer.h').read_text()
         self.assertLess(draw.index('!self.permissionCheck()'),draw.index('PGTDrawVisualTrail('))

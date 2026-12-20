@@ -87,7 +87,16 @@ class ImportPresentationTests(unittest.TestCase):
         self.assertIn("generation != self.importGeneration", result)
         self.assertIn("deleteID:item[@\"id\"]", result)
 
-    def test_dismissal_without_transition_coordinator_waits_for_settled_state(self):
+    def test_import_filename_validation_is_off_main(self):
+        finish = method("- (void)finishImport:(NSDictionary *)item", "- (void)finishImportWhenReady:")
+        self.assertIn("dispatch_async(PGTMediaWorkQueue()", finish)
+        self.assertIn("filenameForID:identifier", finish)
+        self.assertIn("publishImportedItem:item filename:filename", finish)
+        self.assertNotIn("filenameForID:item[@\"id\"]", finish)
+        publish = method("- (void)publishImportedItem:", "- (void)finishImport:(NSDictionary *)item")
+        self.assertIn("[PGTPreferences patch:", publish)
+        self.assertIn("[self setImportBusy:NO]", publish)
+
         wait = method("- (void)waitForPickerDismissal:", "- (void)dismissImportPicker:")
         self.assertIn("if (!picker.isBeingDismissed) { completion(); return; }", wait)
         self.assertIn("20 * NSEC_PER_MSEC", wait)

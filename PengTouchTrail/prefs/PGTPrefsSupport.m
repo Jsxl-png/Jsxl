@@ -17,6 +17,12 @@ NSString * const PGTRollbackConfirmedKey = @"PGTRollbackConfirmed";
 NSString * const PGTDomain = @"com.pgg.touchtrail";
 NSString * const PGTChangedNotification = @"com.pgg.touchtrail/changed";
 NSString * const PGTMediaDirectory = @"/var/mobile/Library/Application Support/PggTouchTrail/Media";
+dispatch_queue_t PGTMediaWorkQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ queue = dispatch_queue_create("com.pgg.touchtrail.preferences.media", DISPATCH_QUEUE_SERIAL); });
+    return queue;
+}
 static BOOL PGTFail(NSError **error, NSString *message) {
     if (error) *error = [NSError errorWithDomain:PGTDomain code:1 userInfo:@{NSLocalizedDescriptionKey:message}];
     return NO;
@@ -434,6 +440,7 @@ static NSData *PGTManagedData(NSString *identifier) {
 @property(nonatomic) NSDictionary *configuration;
 @property(nonatomic) UIImage *art;
 @property(nonatomic) NSString *artKey;
+@property(nonatomic) NSUInteger artworkGeneration;
 @property(nonatomic) NSTimeInterval demoStart;
 @property(nonatomic) NSUInteger nextColor;
 @end
@@ -452,12 +459,26 @@ static NSData *PGTManagedData(NSString *identifier) {
     self.configuration = [PGTPreferences styleSnapshot];
     NSMutableDictionary *config = self.configuration.mutableCopy;
     config[@"Enabled"] = [PGTPreferences value:@"Enabled"]; config[@"Paused"] = [PGTPreferences value:@"Paused"]; self.configuration = config;
-    NSString *style = config[@"Style"], *selected = config[@"GIFSelected"];
+    NSString *style = [config[@"Style"] copy], *selected = [config[@"GIFSelected"] copy];
     NSString *key = [NSString stringWithFormat:@"%@/%@",style,selected];
     if (![config[@"Enabled"] boolValue] || [config[@"Paused"] boolValue]) { [self.contacts removeAllObjects]; self.demoStart = 0; }
     if (![key isEqualToString:self.artKey]) {
         self.artKey = key;
-        self.art = [style isEqualToString:@"gif"] ? [PGTGIFStore previewForID:selected.stringByDeletingPathExtension speed:1] : PGTVisualArtwork([NSBundle bundleForClass:PGTPrefsController.class], style);
+        NSUInteger generation = ++self.artworkGeneration;
+        self.art = nil;
+        NSBundle *bundle = [NSBundle bundleForClass:PGTPrefsController.class];
+        __weak typeof(self) weakSelf = self;
+        dispatch_async(PGTMediaWorkQueue(), ^{
+            @autoreleasepool {
+                UIImage *art = [style isEqualToString:@"gif"] ? [PGTGIFStore previewForID:selected.stringByDeletingPathExtension speed:1] : PGTVisualArtwork(bundle, style);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    __strong typeof(weakSelf) self = weakSelf;
+                    if (!self || self.artworkGeneration != generation || ![self.artKey isEqualToString:key]) return;
+                    self.art = art;
+                    [self setNeedsDisplay];
+                });
+            }
+        });
     }
     self.accessibilityLabel = PGTText(@"本地试画区。仅在此区域接收触摸；不代表系统运行时。", @"Local drawing preview. Touches are limited to this area; this is not the system runtime.");
     [self setNeedsDisplay];
@@ -471,6 +492,7 @@ static NSData *PGTManagedData(NSString *identifier) {
     __weak typeof(self) weak = self;
     self.timer = [NSTimer timerWithTimeInterval:1.0/30.0 repeats:YES block:^(NSTimer *timer) { (void)timer; [weak tick]; }];
     [NSRunLoop.mainRunLoop addTimer:self.timer forMode:NSRunLoopCommonModes];
+    [self setNeedsDisplay];
 }
 - (void)addPoint:(CGPoint)point key:(NSValue *)key ended:(BOOL)ended {
     if (self.configuration && (![self.configuration[@"Enabled"] boolValue] || [self.configuration[@"Paused"] boolValue])) return;
@@ -482,7 +504,7 @@ static NSData *PGTManagedData(NSString *identifier) {
     NSMutableArray *points = contact[@"points"];
     [points addObject:@{ @"point":[NSValue valueWithCGPoint:point], @"time":@(NSProcessInfo.processInfo.systemUptime)}];
     if (points.count > PGTVisualMaximumSamples) [points removeObjectAtIndex:0];
-    contact[@"ended"] = @(ended); [self startTimer]; [self setNeedsDisplay];
+    contact[@"ended"] = @(ended); [self startTimer];
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     (void)event; self.demoStart = 0;

@@ -10,6 +10,10 @@ FOUNDATION_EXPORT NSString *PGTText(NSString *zh, NSString *en);
 FOUNDATION_EXPORT UIImage * _Nullable PGTAsset(NSString *name);
 FOUNDATION_EXPORT UIColor *PGTPurple(void);
 FOUNDATION_EXPORT UIColor *PGTTrailColor(NSString *name);
+// Shared serial queue for Settings media I/O and preview decoding. Keeping
+// thumbnail, selection validation, saved-slot validation and preview work on
+// one bounded queue avoids overlapping decoders and reduces thermal spikes.
+FOUNDATION_EXPORT dispatch_queue_t PGTMediaWorkQueue(void);
 
 @interface PGTPreferences : NSObject
 + (NSDictionary<NSString *, id> *)defaults;

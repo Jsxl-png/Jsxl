@@ -7,13 +7,6 @@
 static const NSUInteger PGTGIFLibraryVisibleRows = 6;
 static const NSUInteger PGTGIFThumbnailOutstandingLimit = PGTGIFLibraryVisibleRows + 1;
 
-static dispatch_queue_t PGTGIFLibraryWorkQueue(void) {
-    static dispatch_queue_t queue;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{ queue = dispatch_queue_create("com.pgg.touchtrail.preferences.media", DISPATCH_QUEUE_SERIAL); });
-    return queue;
-}
-
 static UILabel *PGTLabel(NSString *text, UIFontTextStyle style) {
     UILabel *label = UILabel.new; label.text = text; label.font = [UIFont preferredFontForTextStyle:style]; label.adjustsFontForContentSizeCategory = YES; label.numberOfLines = 0; return label;
 }
@@ -237,8 +230,9 @@ static void PGTError(UIViewController *controller, NSError *error) {
         [UIAction actionWithTitle:PGTText(@"从文件导入",@"From Files") image:nil identifier:nil handler:^(__kindof UIAction *action) { (void)action; [weak beginImportFromFiles]; }]
     ]];
     self.addGIFButton.showsMenuAsPrimaryAction = YES;
-    UIButton *trash = PGTAction(@"⌫", ^{ [weak confirmDeleteSelectedGIF]; }); trash.tintColor = UIColor.systemRedColor; trash.accessibilityLabel = PGTText(@"删除选中 GIF",@"Delete selected GIF");
-    UIStackView *gifActions = PGTStack(@[self.addGIFButton,trash],UILayoutConstraintAxisHorizontal); gifActions.spacing = 6;
+    UIButton *clearSelection = PGTAction(PGTText(@"清除本页选择",@"Clear page selection"), ^{ [weak clearSelectedGIF]; });
+    clearSelection.accessibilityLabel = PGTText(@"清除当前素材选择，不删除素材",@"Clear the current media selection without deleting media");
+    UIStackView *gifActions = PGTStack(@[self.addGIFButton,clearSelection],UILayoutConstraintAxisHorizontal); gifActions.spacing = 6;
     self.gifEmptyLabel = PGTLabel(PGTText(@"尚无素材，点“添加”从照片或文件导入。",@"No media yet. Add from Photos or Files."),UIFontTextStyleFootnote); self.gifEmptyLabel.textColor = UIColor.secondaryLabelColor;
     self.gifList = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain]; self.gifList.translatesAutoresizingMaskIntoConstraints = NO; self.gifList.backgroundColor = UIColor.clearColor; self.gifList.separatorColor = UIColor.separatorColor; self.gifList.separatorInset = UIEdgeInsetsMake(0,68,0,16); self.gifList.rowHeight = 64; self.gifList.estimatedRowHeight = 64; self.gifList.scrollEnabled = YES; self.gifList.dataSource = self; self.gifList.delegate = self; self.gifList.accessibilityLabel = PGTText(@"素材列表，向左轻扫可重命名或删除",@"Media library. Swipe left to rename or delete.");
     self.gifListHeight = [self.gifList.heightAnchor constraintEqualToConstant:0]; self.gifListHeight.active = YES;
@@ -356,7 +350,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
     [self.gifThumbnailPendingIDs removeObjectAtIndex:0]; self.gifThumbnailWorkActive = YES;
     __weak typeof(self) weakSelf = self;
     // One shared serial worker; outstanding requests are capped to the visible window.
-    dispatch_async(PGTGIFLibraryWorkQueue(), ^{
+    dispatch_async(PGTMediaWorkQueue(), ^{
         UIImage *image = nil;
         @autoreleasepool { image = [PGTGIFStore thumbnailForID:identifier]; }
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -378,7 +372,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
     NSString *identifier = self.pendingGIFSelectionID; NSUInteger generation = self.pendingGIFSelectionGeneration;
     self.pendingGIFSelectionID = nil; self.gifSelectionValidationActive = YES;
     __weak typeof(self) weakSelf = self;
-    dispatch_async(PGTGIFLibraryWorkQueue(), ^{
+    dispatch_async(PGTMediaWorkQueue(), ^{
         typeof(self) workerSelf = weakSelf; NSString *filename = nil;
         if (workerSelf && generation == workerSelf.selectionGeneration) filename = [PGTGIFStore filenameForID:identifier];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -470,17 +464,14 @@ static void PGTError(UIViewController *controller, NSError *error) {
     [super viewDidDisappear:animated];
     if (self.isMovingFromParentViewController || self.isBeingDismissed || self.navigationController.isBeingDismissed) [self invalidateImport];
 }
-- (void)finishImport:(NSDictionary *)item error:(NSError *)error generation:(NSUInteger)generation {
-    // Always main-thread publication; stale work owns no preference transaction.
+- (void)publishImportedItem:(NSDictionary *)item filename:(NSString *)filename generation:(NSUInteger)generation {
     if (generation != self.importGeneration || !self.viewIfLoaded.window) {
         if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL];
         if (generation == self.importGeneration) [self setImportBusy:NO];
         return;
     }
-    self.importPicker = nil; [self setImportBusy:NO];
-    if (!item) { if (error) PGTError(self,error); return; }
+    [self setImportBusy:NO];
     NSMutableArray *items = [[PGTPreferences value:@"GIFItems"] mutableCopy];
-    NSString *filename = [PGTGIFStore filenameForID:item[@"id"]];
     if (items.count >= 50 || !filename) { [PGTGIFStore deleteID:item[@"id"] error:NULL]; return; }
     [items addObject:item]; NSError *saveError; self.selectionGeneration++;
     if (![PGTPreferences patch:@{@"GIFItems":items,@"GIFSelected":filename,@"Style":@"gif"} error:&saveError]) {
@@ -490,6 +481,30 @@ static void PGTError(UIViewController *controller, NSError *error) {
         [self refresh]; PGTError(self,[NSError errorWithDomain:PGTDomain code:12 userInfo:@{NSLocalizedDescriptionKey:message,NSUnderlyingErrorKey:saveError}]); return;
     }
     [self refresh];
+}
+- (void)finishImport:(NSDictionary *)item error:(NSError *)error generation:(NSUInteger)generation {
+    // Import normalization already happened off-main. Resolve the managed
+    // filename on the shared serial media queue so the final safety scan cannot
+    // block Settings' main thread with a large file read.
+    if (generation != self.importGeneration || !self.viewIfLoaded.window) {
+        if (item) [PGTGIFStore deleteID:item[@"id"] error:NULL];
+        if (generation == self.importGeneration) [self setImportBusy:NO];
+        return;
+    }
+    self.importPicker = nil;
+    if (!item) { [self setImportBusy:NO]; if (error) PGTError(self,error); return; }
+    NSString *identifier = [item[@"id"] copy];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(PGTMediaWorkQueue(), ^{
+        @autoreleasepool {
+            NSString *filename = [PGTGIFStore filenameForID:identifier];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                __strong typeof(weakSelf) self = weakSelf;
+                if (!self) { [PGTGIFStore deleteID:item[@"id"] error:NULL]; return; }
+                [self publishImportedItem:item filename:filename generation:generation];
+            });
+        }
+    });
 }
 - (void)finishImportWhenReady:(NSUInteger)generation {
     if (generation != self.importGeneration || !self.importResultReady || !self.importPickerDismissalCompleted) return;
@@ -669,15 +684,14 @@ static void PGTError(UIViewController *controller, NSError *error) {
         });
     });
 }
-- (void)confirmDeleteSelectedGIF {
+- (void)clearSelectedGIF {
     if (self.importing) return;
-    NSString *filename = [PGTPreferences value:@"GIFSelected"];
-    NSString *identifier = filename.stringByDeletingPathExtension;
-    NSError *error;
-    if (!filename.length || ![self liveGIFItemForID:identifier error:&error]) {
-        PGTError(self,error ?: [NSError errorWithDomain:PGTDomain code:7 userInfo:@{NSLocalizedDescriptionKey:PGTText(@"请先选中要删除的素材。",@"Select a media item to delete first.")}]); return;
-    }
-    [self confirmDeleteGIF:identifier];
+    NSMutableDictionary *values = [@{@"GIFSelected":@""} mutableCopy];
+    // Clearing the active custom media returns to the built-in focus theme;
+    // when a built-in theme is already active, preserve that theme and only
+    // remove the dormant media selection.
+    if ([[PGTPreferences value:@"Style"] isEqualToString:@"gif"]) values[@"Style"] = @"focus";
+    if ([self save:values]) UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,PGTText(@"已清除本页素材选择，素材文件未删除",@"Page media selection cleared; media files were not deleted"));
 }
 - (void)confirmDeleteGIF:(NSString *)identifier {
     if (self.importing || self.presentedViewController || !self.viewIfLoaded.window) return;
@@ -782,7 +796,7 @@ static void PGTError(UIViewController *controller, NSError *error) {
     self.pendingStyleSlotGeneration = generation;
     self.pendingStyleSlotOverrides = NSMutableDictionary.new;
     __weak typeof(self) weakSelf = self;
-    dispatch_async(PGTGIFLibraryWorkQueue(), ^{
+    dispatch_async(PGTMediaWorkQueue(), ^{
         @autoreleasepool {
             typeof(self) workerSelf = weakSelf;
             NSString *validated = (workerSelf && generation == workerSelf.selectionGeneration) ? [PGTGIFStore filenameForID:identifier] : nil;

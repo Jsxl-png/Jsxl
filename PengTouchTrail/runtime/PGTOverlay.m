@@ -177,8 +177,11 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
     PGTDisplayProxy *proxy = [[PGTDisplayProxy alloc] init];
     proxy.canvas = self;
     _displayLink = [CADisplayLink displayLinkWithTarget:proxy selector:@selector(tick:)];
-    _displayLink.preferredFramesPerSecond = 60;
+    // Request 120 Hz on ProMotion displays; CADisplayLink clamps to the
+    // physical screen maximum on 60 Hz devices.
+    _displayLink.preferredFramesPerSecond = 120;
     [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    [self setNeedsDisplay];
 }
 - (void)caption:(NSString *)caption now:(CFTimeInterval)now {
     if (![_configuration.values[@"GestureCaptions"] boolValue]) return;
@@ -262,7 +265,6 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         }
     }
     [self updateGesturesAtTime:now];
-    [self setNeedsDisplay];
     [self startDisplayLink];
 }
 - (void)updateGesturesAtTime:(CFTimeInterval)now {
