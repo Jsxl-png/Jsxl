@@ -210,6 +210,10 @@ static NSString *PGTCaption(PGTConfig *config, NSString *english, NSString *chin
         uintptr_t token = (uintptr_t)(__bridge void *)touch;
         NSNumber *key = @(token);
         PGTFinger *finger = _fingers[key];
+        // UIKit may reuse a UITouch pointer while the previous finger is still
+        // in its visual fade window. A new timestamp is a new physical stream;
+        // discard the stale ended record before handling Ended-only recovery.
+        if (finger && finger.ended && finger.eventTimestamp != touch.timestamp) { [_fingers removeObjectForKey:key]; finger = nil; }
         if (phase == UITouchPhaseBegan && finger && (finger.ended || finger.eventTimestamp != touch.timestamp)) { [_fingers removeObjectForKey:key]; finger = nil; }
         // Some system dispatch paths forward the same began/move twice. Consume
         // each touch timestamp/phase once, without discarding its earlier trail.

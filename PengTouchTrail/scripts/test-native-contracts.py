@@ -49,6 +49,11 @@ class NativeContracts(unittest.TestCase):
         self.assertIn('resetForPrivacyLoss',m)
         self.assertLess(m.index('self.permissionCheck()'),m.index('PGTMayStartTouch'))
         self.assertNotIn('phase == UITouchPhaseStationary)',m)
+    def test_ended_touch_token_restarts_on_new_timestamp(self):
+        m=method(self.ov[self.ov.index('@implementation PGTCanvasView'):],'consumeEvent')
+        self.assertIn('finger && finger.ended && finger.eventTimestamp != touch.timestamp',m)
+        self.assertIn('[_fingers removeObjectForKey:key]; finger = nil;',m)
+        self.assertLess(m.index('finger && finger.ended && finger.eventTimestamp != touch.timestamp'),m.index('PGTMayStartTouch'))
     def test_delete_commits_before_unlink(self):
         m=method(self.ui,'confirmDeleteGIF');self.assertLess(m.index('[PGTPreferences patch:patch'),m.index('[PGTGIFStore deleteID:identifier'));self.assertIn('[PGTPreferences patch:before',m)
     def test_import_cleanup_requires_confirmed_rollback(self):self.assertIn('confirmed && [PGTGIFStore deleteID:',self.ui)
