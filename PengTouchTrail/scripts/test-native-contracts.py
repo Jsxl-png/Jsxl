@@ -12,10 +12,10 @@ def method(text,name):
 def wiring(runtime,overlay):
     event=method(runtime,'consumeEvent')
     # Ignore the forward interface declaration; select the implemented method.
-    if 'scheduleGIFForTouchDemand' not in event:
+    if 'prepareSelectedArtworkIfAllowed' not in event:
         event=method(runtime[runtime.index('@implementation PGTRuntime'):],'consumeEvent')
-    if '[self scheduleGIFForTouchDemand];' not in event: raise ValueError('GIF scheduler disconnected')
-    if event.index('canvas consumeEvent:')>event.index('[self scheduleGIFForTouchDemand]'): raise ValueError('decode before accepted touch')
+    if '[self prepareSelectedArtworkIfAllowed];' not in event: raise ValueError('selected artwork preparation disconnected')
+    if event.index('canvas consumeEvent:')>event.index('[self prepareSelectedArtworkIfAllowed]'): raise ValueError('artwork preparation before accepted event')
     if '_sourceScreen = source.screen' not in event or '[self synchronizeSourceGeometry]' not in event: raise ValueError('missing target geometry event wiring')
     prepare=method(runtime,'prepareWindowForSource')
     if '[self synchronizeSourceGeometry]' not in prepare or '[self permitted]' not in prepare:raise ValueError('missing frame permission geometry')
@@ -23,7 +23,9 @@ def wiring(runtime,overlay):
     for name in ('consumeEvent','displayTick','drawRect'):
         if '[self synchronizeGeometry]' not in method(overlay[overlay.index('@implementation PGTCanvasView'):],name):raise ValueError('missing canvas epoch '+name)
     if 'PGTVisualArtwork(bundle, style)' not in overlay:raise ValueError('stale installed resource lookup')
-    if runtime.count('[self scheduleGIFForTouchDemand];')!=1:raise ValueError('non-event decode scheduler path')
+    refresh=method(runtime,'refreshGate')
+    if 'BOOL allowed = [self permitted]' not in refresh or 'if (allowed) [self prepareSelectedArtworkIfAllowed];' not in refresh:raise ValueError('artwork not prepared behind privacy gate')
+    if runtime.count('[self prepareSelectedArtworkIfAllowed];')!=2:raise ValueError('unexpected artwork preparation paths')
     return True
 
 class NativeContracts(unittest.TestCase):
@@ -32,7 +34,7 @@ class NativeContracts(unittest.TestCase):
         cls.rt=(R/'runtime/PGTRuntime.m').read_text();cls.ov=(R/'runtime/PGTOverlay.m').read_text();cls.s=(R/'prefs/PGTPrefsSupport.m').read_text();cls.ui=(R/'prefs/PGTPrefsController.m').read_text()
     def test_event_and_geometry_wiring(self):self.assertTrue(wiring(self.rt,self.ov))
     def test_disconnected_decode_is_rejected(self):
-        with self.assertRaises(ValueError):wiring(self.rt.replace('[self scheduleGIFForTouchDemand];',''),self.ov)
+        with self.assertRaises(ValueError):wiring(self.rt.replace('[self prepareSelectedArtworkIfAllowed];',''),self.ov)
     def test_disconnected_source_geometry_is_rejected(self):
         with self.assertRaises(ValueError):wiring(self.rt.replace('[self synchronizeSourceGeometry]','YES'),self.ov)
     def test_missing_geometry_header_is_rejected(self):
@@ -40,7 +42,19 @@ class NativeContracts(unittest.TestCase):
     def test_stale_resource_lookup_is_rejected(self):
         with self.assertRaises(ValueError):wiring(self.rt,self.ov.replace('PGTVisualArtwork(bundle, style)','PGTVisualArtwork(bundle, wrongStyle)'))
     def test_background_only_decode(self):
-        m=method(self.rt,'scheduleGIFForTouchDemand');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertIn('!_window.canvas.hasContent',m)
+        m=method(self.rt,'prepareSelectedArtworkIfAllowed');self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',m);self.assertIn('self->_revision != revision',m);self.assertIn('_decodeAttemptRevision == _revision',m);self.assertNotIn('hasActiveTouches',m);self.assertNotIn('hasContent',m)
+    def test_predecode_is_only_started_behind_full_gate(self):
+        refresh=method(self.rt,'refreshGate')
+        self.assertLess(refresh.index('BOOL allowed = [self permitted]'),refresh.index('if (allowed) [self prepareSelectedArtworkIfAllowed]'))
+        self.assertIn('_gateWasPermitted && !allowed',refresh)
+        self.assertIn('[self cancelDecodeTask]',refresh)
+        self.assertIn('_gateGeneration++',refresh)
+        prepare=method(self.rt,'prepareSelectedArtworkIfAllowed')
+        self.assertIn('![self permitted]',prepare)
+        self.assertIn('NSUInteger gateGeneration = _gateGeneration',prepare)
+        self.assertIn('self->_gateGeneration != gateGeneration',prepare)
+        self.assertIn('dispatch_async(_decodeQueue, _decodeTask)',prepare)
+
     def test_memory_release_and_backoff(self):
         m=method(self.rt,'memoryWarning');self.assertIn('_revision++',m);self.assertIn('CACurrentMediaTime() + 2.0',m);self.assertIn('_animation = nil',m)
     def test_moved_touch_can_recover_after_gate(self):
@@ -68,8 +82,11 @@ class NativeContracts(unittest.TestCase):
         # Transform-basis equality model, not a UIKit conversion assertion.
         a=((0,0),(128,0),(0,128));b=((390,844),(262,844),(390,716));self.assertNotEqual(a,b)
     def test_stale_revision_returns_before_animation_publication(self):
-        m=method(self.rt,'scheduleGIFForTouchDemand')
-        self.assertLess(m.index('self->_revision != revision) return'),m.index('self->_animation = animation'))
+        m=method(self.rt,'prepareSelectedArtworkIfAllowed')
+        self.assertIn('_decodeCancellation.cancelled = YES',method(self.rt,'cancelDecodeTask'))
+        self.assertIn('dispatch_block_cancel(_decodeTask)',method(self.rt,'cancelDecodeTask'))
+        self.assertNotIn('__block dispatch_block_t work',m)
+        self.assertLess(m.index('self->_revision != revision || self->_gateGeneration != gateGeneration'),m.index('self->_animation = animation'))
         self.assertLess(m.index('if (![self permitted])'),m.index('self->_animation = animation'))
 
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -74,7 +74,7 @@ def check(path,scheme):
     require(len(controlnames)==1 and len(datanames)==1,'missing control/data tar')
     ctl=tar_members(ar[controlnames[0]]);files=tar_members(ar[datanames[0]])
     fields={line.split(':',1)[0]:line.split(':',1)[1].strip() for line in ctl['control'].decode().splitlines() if ':' in line and not line.startswith(' ')}
-    require(fields.get('Package')=='com.pgg.touchtrail' and fields.get('Version')=='0.1.0~beta3','wrong package/version')
+    require(fields.get('Package')=='com.pgg.touchtrail' and fields.get('Version')=='0.1.0~beta4','wrong package/version')
     require(fields.get('Architecture')=={'rootless':'iphoneos-arm64','roothide':'iphoneos-arm64e'}[scheme],'wrong scheme architecture')
     require(fields.get('Author')=='Pgg' and fields.get('Name')=='鹏の触摸轨迹','wrong branding')
     prefix='var/jb/' if scheme=='rootless' else ''
@@ -97,11 +97,13 @@ def check(path,scheme):
         require(base+'Info.plist' in files,'missing bundle Info.plist')
         info=plistlib.loads(files[base+'Info.plist'])
         require(info.get('NSPrincipalClass')==principal and info.get('CFBundleExecutable')==executable,'wrong bundle principal/executable')
-        require(info.get('MinimumOSVersion')=='15.0' and info.get('CFBundleVersion')=='3','wrong bundle version/minimum')
+        require(info.get('MinimumOSVersion')=='15.0' and info.get('CFBundleVersion')=='4' and info.get('CFBundleShortVersionString')=='0.1.0-beta.4','wrong bundle version/minimum')
     cc=plistlib.loads(files[ccbase+'Info.plist'])
     require(cc.get('CCSModuleSize')=={'Portrait':{'Width':1,'Height':1},'Landscape':{'Width':1,'Height':1}},'missing CC one-cell size')
     require(cc.get('CFBundleIconFile')=='settings-icon.png' and cc.get('CFBundleIconFiles')==['settings-icon'],'wrong Control Center Settings-list icon route')
-    require(assetbase+'Info.plist' in files and plistlib.loads(files[assetbase+'Info.plist']).get('CFBundleIdentifier')=='com.pgg.touchtrail.assets','missing runtime assets bundle identity')
+    require(assetbase+'Info.plist' in files,'missing runtime assets bundle identity')
+    asset_info=plistlib.loads(files[assetbase+'Info.plist'])
+    require(asset_info.get('CFBundleIdentifier')=='com.pgg.touchtrail.assets' and asset_info.get('CFBundleShortVersionString')=='0.1.0-beta.4' and asset_info.get('CFBundleVersion')=='4','wrong runtime assets version')
     for scale,extent in (('',29),('@2x',58),('@3x',87)):
         name='settings-icon'+scale+'.png'; raw=files.get(ccbase+name,b'')
         require(raw==(root/'assets/icons'/name).read_bytes(),'missing or altered Control Center brand icon '+name)

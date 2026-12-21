@@ -6,6 +6,7 @@
 #import "PGTMediaRules.h"
 #import "PGTVisualRules.h"
 #import "PGTBuiltinArtworkData.h"
+#import "PGTArtworkImage.h"
 #include <math.h>
 
 typedef NS_ENUM(NSUInteger, PGTVisualStyle) {
@@ -153,18 +154,28 @@ static inline UIImage *PGTEmbeddedArtwork(NSString *style) {
     else if ([style isEqualToString:@"tiger"]) { bytes=PGTBuiltin_tiger; length=sizeof(PGTBuiltin_tiger); }
     else if ([style isEqualToString:@"starlight"]) { bytes=PGTBuiltin_starlight; length=sizeof(PGTBuiltin_starlight); }
     if (!bytes || !length) return nil;
-    return [UIImage imageWithData:[NSData dataWithBytes:bytes length:length] scale:3.0];
+    return PGTArtworkImageFromData([NSData dataWithBytes:bytes length:length]);
 }
 static inline UIImage *PGTVisualArtwork(NSBundle *bundle, NSString *style) {
     if (![@[@"focus",@"jellyfish",@"tiger",@"starlight"] containsObject:style]) return nil;
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; cache.countLimit = 16; });
+    NSString *bundlePath = bundle.bundlePath ?: @"<embedded>";
+    NSString *key = [NSString stringWithFormat:@"%@/%@", bundlePath, style];
+    UIImage *cached = [cache objectForKey:key];
+    if (cached) return cached;
     for (NSString *directory in @[@"styles",@"assets/styles"]) {
         NSString *path=[bundle pathForResource:style ofType:@"png" inDirectory:directory];
-        UIImage *image = path ? [UIImage imageWithContentsOfFile:path] : nil;
-        if (image) return image;
+        NSData *data = path ? [NSData dataWithContentsOfFile:path] : nil;
+        UIImage *image = PGTArtworkImageFromData(data);
+        if (image) { [cache setObject:image forKey:key]; return image; }
     }
     // Same original PNG, not a substitute theme. Works without a filesystem
     // bundle when an injector relocates the dylib; privacy checks are unchanged.
-    return PGTEmbeddedArtwork(style);
+    UIImage *embedded = PGTEmbeddedArtwork(style);
+    if (embedded) [cache setObject:embedded forKey:key];
+    return embedded;
 }
 static inline void PGTDrawVisualArtwork(UIImage *image, CGPoint touch, CGFloat size, BOOL above, CGFloat alpha) {
     if (!image || image.size.width<=0 || image.size.height<=0 || alpha<=0) return;

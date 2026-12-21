@@ -7,7 +7,7 @@ def require(test,name):
     checks.append({'check':name,'passed':bool(test)})
     if not test:raise ValueError(name)
 control=(r/'control').read_text()
-for line in ('Package: com.pgg.touchtrail','Name: 鹏の触摸轨迹','Author: Pgg','Version: 0.1.0~beta3','firmware (>= 15.0)','firmware (<= 17.3.1)','Conflicts: com.82flex.touchvis'):require(line in control,'metadata '+line)
+for line in ('Package: com.pgg.touchtrail','Name: 鹏の触摸轨迹','Author: Pgg','Version: 0.1.0~beta4','firmware (>= 15.0)','firmware (<= 17.3.1)','Conflicts: com.82flex.touchvis'):require(line in control,'metadata '+line)
 for path in sorted(r.rglob('*.plist')):
     if any(x in path.parts for x in ('.git','.theos','packages')):continue
     doc=plistlib.loads(path.read_bytes());require(isinstance(doc,dict),'plist '+str(path.relative_to(r)))
@@ -18,8 +18,12 @@ example=plistlib.loads((r/'prefs/PreferenceLoader.example.plist').read_bytes())[
 require(example.get('icon')=='settings-icon.png','PreferenceLoader example standard icon route')
 info=plistlib.loads((r/'prefs/Info.plist').read_bytes())
 require(info['NSPrincipalClass']=='PGTPrefsController' and info['CFBundleExecutable']=='PggTouchTrailPrefs','settings class/executable')
+for path in ('resources/RuntimeBundle-Info.plist','prefs/Info.plist','cc/Info.plist'):
+    version_info=plistlib.loads((r/path).read_bytes())
+    require(version_info.get('CFBundleShortVersionString')=='0.1.0-beta.4' and version_info.get('CFBundleVersion')=='4','bundle version '+path)
 cc=plistlib.loads((r/'cc/Info.plist').read_bytes())
 require(cc['NSPrincipalClass']=='PGTModule','control center principal')
+
 cc_make=(r/'cc/Makefile').read_text();cc_source=(r/'cc/PGTModule.m').read_text()
 require('UIGraphicsBeginImageContextWithOptions(CGSizeMake(24,24)' in cc_source and 'UIImageRenderingModeAlwaysTemplate' in cc_source,'Control Center uses first-version template icon')
 for primitive in ('CGPointMake(3,17)', 'CGPointMake(10,16) controlPoint1:CGPointMake(7,22) controlPoint2:CGPointMake(8,22)', 'CGPointMake(19,6) controlPoint1:CGPointMake(12,7) controlPoint2:CGPointMake(12,5)', 'CGRectMake(15,2,8,8)'):

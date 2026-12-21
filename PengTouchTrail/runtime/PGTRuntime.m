@@ -110,8 +110,16 @@ static NSBundle *PGTAssetsBundle(void) {
     return [NSBundle bundleWithPath:bundlePath];
 }
 
+@interface PGTDecodeCancellation : NSObject
+@property (atomic) BOOL cancelled;
+@end
+@implementation PGTDecodeCancellation
+@end
+
 @interface PGTRuntime : NSObject
 - (void)consumeEvent:(UIEvent *)event sourceWindow:(UIWindow *)source;
+- (void)prepareSelectedArtworkIfAllowed;
+- (void)cancelDecodeTask;
 - (BOOL)keepGestureStream;
 @end
 @implementation PGTRuntime {
@@ -121,6 +129,7 @@ static NSBundle *PGTAssetsBundle(void) {
     PGTGIFAnimation *_animation;
     dispatch_queue_t _decodeQueue;
     dispatch_block_t _decodeTask;
+    PGTDecodeCancellation *_decodeCancellation;
     NSUInteger _revision;
     NSUInteger _decodeAttemptRevision;
     BOOL _gifDirty;
@@ -132,6 +141,8 @@ static NSBundle *PGTAssetsBundle(void) {
     int _lockToken;
     BOOL _darwinLockKnown;
     BOOL _darwinLocked;
+    NSUInteger _gateGeneration;
+    BOOL _gateWasPermitted;
 }
 - (instancetype)init {
     self = [super init];
@@ -170,8 +181,14 @@ static NSBundle *PGTAssetsBundle(void) {
     }
     return self;
 }
-- (void)dealloc {
+- (void)cancelDecodeTask {
+    _decodeCancellation.cancelled = YES;
     if (_decodeTask) dispatch_block_cancel(_decodeTask);
+    _decodeTask = nil;
+    _decodeCancellation = nil;
+}
+- (void)dealloc {
+    [self cancelDecodeTask];
     if (_preferencesToken >= 0) notify_cancel(_preferencesToken);
     if (_lockToken >= 0) notify_cancel(_lockToken);
     [NSNotificationCenter.defaultCenter removeObserver:self];
@@ -202,10 +219,22 @@ static NSBundle *PGTAssetsBundle(void) {
     _window.hidden = YES;
 }
 - (void)refreshGate {
-    if (![self permitted]) [self hideAndClear];
+    BOOL allowed = [self permitted];
+    if (_gateWasPermitted && !allowed) {
+        _gateGeneration++;
+        [self cancelDecodeTask];
+        _revision++;
+        _decodeAttemptRevision = 0;
+        _gifDirty = [self selectedGIFIsValid];
+    }
+    _gateWasPermitted = allowed;
+    if (!allowed) [self hideAndClear];
     if (_window && ![UIApplication.sharedApplication.connectedScenes containsObject:_window.windowScene]) {
         [self hideAndClear]; _window = nil;
     }
+    // Decode selected user artwork only while the full privacy gate is open.
+    // This prepares its first image before a touch without doing file I/O in draw.
+    if (allowed) [self prepareSelectedArtworkIfAllowed];
 }
 - (void)environmentChanged:(NSNotification *)notification {
     (void)notification;
@@ -215,8 +244,7 @@ static NSBundle *PGTAssetsBundle(void) {
 - (void)memoryWarning:(NSNotification *)notification {
     (void)notification;
     if (!NSThread.isMainThread) { __weak typeof(self) weakSelf = self; dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf memoryWarning:nil]; }); return; }
-    if (_decodeTask) dispatch_block_cancel(_decodeTask);
-    _decodeTask = nil;
+    [self cancelDecodeTask];
     _revision++; // Also invalidate an in-flight decoded publication.
     _gifDirty = [self selectedGIFIsValid];
     _decodeNotBefore = CACurrentMediaTime() + 2.0;
@@ -234,8 +262,7 @@ static NSBundle *PGTAssetsBundle(void) {
     BOOL wasPermitted = [self permitted];
     PGTGIFAnimation *previousAnimation = _animation;
     NSString *previousSelection = previous.values[@"GIFSelected"];
-    if (_decodeTask) dispatch_block_cancel(_decodeTask);
-    _decodeTask = nil;
+    [self cancelDecodeTask];
     _revision++;
     _configuration = [PGTConfig loadCurrent];
     BOOL samePrivacy = YES;
@@ -256,26 +283,29 @@ static NSBundle *PGTAssetsBundle(void) {
     NSDictionary *values = _configuration.values;
     return _configuration.privacyValid && [values[@"Enabled"] boolValue] && ![values[@"Paused"] boolValue] && [values[@"Style"] isEqualToString:@"gif"] && PGTValidGIFFilename(values[@"GIFSelected"]);
 }
-- (void)scheduleGIFForTouchDemand {
-    // Called only after a permitted actual event leaves a visible accepted touch
-    // sample (including a just-ended tap). No timer, display-link or draw path
-    // starts or performs any decode.
-    // A real tap may be delivered as Ended, so keep the visible accepted
-    // sample eligible for demand decoding during its normal fade window.
-    if (!_gifDirty || _decodeTask || _decodeAttemptRevision == _revision || CACurrentMediaTime() < _decodeNotBefore || ![self selectedGIFIsValid] || ![self permitted] || !_window.canvas.hasContent) return;
+- (void)prepareSelectedArtworkIfAllowed {
+    // Selected GIF/PNG uses the same scale-aware UIImage contract as bundled
+    // artwork. Decode runs only on the serial worker while the full privacy gate
+    // is open; no timer, display-link or draw path performs file I/O.
+    if (!_gifDirty || _decodeTask || _decodeAttemptRevision == _revision || CACurrentMediaTime() < _decodeNotBefore || ![self selectedGIFIsValid] || ![self permitted]) return;
     NSUInteger revision = _revision;
+    NSUInteger gateGeneration = _gateGeneration;
     _decodeAttemptRevision = revision;
     NSString *filename = [_configuration.values[@"GIFSelected"] copy];
     __weak typeof(self) weakSelf = self;
-    // A dedicated serial worker, independent of the event path. Each revision has
-    // its own immutable inputs/result. Only the main thread publishes or rejects.
+    PGTDecodeCancellation *cancellation = [PGTDecodeCancellation new];
+    _decodeCancellation = cancellation;
+    // The worker captures only an independent token, never a block that owns itself.
+    // If GCD skips a canceled block body, there is no byref/block retain cycle.
     _decodeTask = dispatch_block_create(0, ^{
+        if (cancellation.cancelled) return;
         @autoreleasepool {
             PGTGIFAnimation *animation = [PGTGIFAnimation decodeSelectedFile:filename];
             dispatch_async(dispatch_get_main_queue(), ^{
                 __strong typeof(weakSelf) self = weakSelf;
-                if (!self || self->_revision != revision) return;
+                if (!self || self->_revision != revision || self->_gateGeneration != gateGeneration) return;
                 self->_decodeTask = nil;
+                if (self->_decodeCancellation == cancellation) self->_decodeCancellation = nil;
                 if (![self permitted]) {
                     // Keep a fresh dirty revision for a future allowed touch;
                     // never publish a result after a privacy gate went away.
@@ -352,7 +382,7 @@ static NSBundle *PGTAssetsBundle(void) {
     if (![self synchronizeSourceGeometry]) { [self hideAndClear]; return; }
     _window.hidden = NO;
     [_window.canvas consumeEvent:event sourceWindow:source];
-    [self scheduleGIFForTouchDemand];
+    [self prepareSelectedArtworkIfAllowed];
     _window.hidden = !_window.canvas.hasContent;
 }
 - (BOOL)keepGestureStream {

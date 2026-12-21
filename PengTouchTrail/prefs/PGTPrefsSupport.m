@@ -421,7 +421,9 @@ static NSData *PGTManagedData(NSString *identifier) {
     for (size_t i = 0; i < CGImageSourceGetCount(source); i++) {
         CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(source, i, (__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@128,(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES});
         if (!cg) { CFRelease(source); return nil; }
-        [images addObject:[UIImage imageWithCGImage:cg]]; CGImageRelease(cg);
+        UIImage *frame = PGTArtworkImageFromCGImage(cg, 3.0); CGImageRelease(cg);
+        if (!frame.CGImage) { CFRelease(source); return nil; }
+        [images addObject:frame];
         NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, i, NULL));
         NSDictionary *gif = props[(__bridge NSString *)kCGImagePropertyGIFDictionary];
         double delay = [gif[(__bridge NSString *)kCGImagePropertyGIFUnclampedDelayTime] doubleValue];

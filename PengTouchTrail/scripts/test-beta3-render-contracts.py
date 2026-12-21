@@ -109,9 +109,12 @@ int main(void) {
         for s in names:
             self.assertIn(f'isEqualToString:@"{s}"]',mapping)
             self.assertIn(f'bytes=PGTBuiltin_{s}; length=sizeof(PGTBuiltin_{s});',mapping)
-        self.assertIn('scale:3.0',mapping)
+        self.assertIn('PGTArtworkImageFromData',mapping)
+        self.assertIn('PGTArtworkImageFromCGImage(image, 3.0)',source('shared/PGTArtworkImage.h'))
         artwork=function(h,'PGTVisualArtwork')
-        self.assertLess(artwork.index('if (image) return image;'),artwork.index('return PGTEmbeddedArtwork(style)'))
+        self.assertIn('[cache objectForKey:key]',artwork)
+        self.assertIn('[cache setObject:embedded forKey:key]',artwork)
+        self.assertLess(artwork.index('if (image) {'),artwork.index('UIImage *embedded = PGTEmbeddedArtwork(style)'))
         code='#include <stdio.h>\n#include "shared/PGTBuiltinArtworkData.h"\nint main(void){\n'
         for s in names: code+=f'if(fwrite(PGTBuiltin_{s},1,sizeof(PGTBuiltin_{s}),stdout)!=sizeof(PGTBuiltin_{s}))return 1;\n'
         code+='return 0;}\n'

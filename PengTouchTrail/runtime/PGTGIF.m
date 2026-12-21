@@ -2,6 +2,7 @@
 #import "PGTGIF.h"
 #import "../shared/PGTConfig.h"
 #import "../shared/PGTMediaRules.h"
+#import "../shared/PGTArtworkImage.h"
 #import <ImageIO/ImageIO.h>
 #import <sys/stat.h>
 #import <fcntl.h>
@@ -101,22 +102,9 @@ static NSTimeInterval PGTFrameDelay(NSDictionary *properties) {
                 if (image) CGImageRelease(image);
                 valid = NO; break;
             }
-            CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
-            CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, width * 4, rgb, kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
-            CGColorSpaceRelease(rgb);
-            CGImageRef materialized = NULL;
-            if (context) {
-                CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
-                materialized = CGBitmapContextCreateImage(context);
-                CGContextRelease(context);
-            }
+            UIImage *frame = PGTArtworkImageFromCGImage(image, 3.0);
             CGImageRelease(image);
-            if (!materialized || CGImageSourceGetStatusAtIndex(source, i) != kCGImageStatusComplete) {
-                if (materialized) CGImageRelease(materialized);
-                valid = NO; break;
-            }
-            UIImage *frame = [UIImage imageWithCGImage:materialized scale:1 orientation:UIImageOrientationUp];
-            CGImageRelease(materialized);
+            if (!frame.CGImage || CGImageGetWidth(frame.CGImage) != width || CGImageGetHeight(frame.CGImage) != height || CGImageSourceGetStatusAtIndex(source, i) != kCGImageStatusComplete) { valid = NO; break; }
             [frames addObject:frame];
             total += PGTFrameDelay(properties);
             [ends addObject:@(total)];

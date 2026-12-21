@@ -116,7 +116,7 @@ int main(void) {
         self.assertIn('PGTDrawVisualTrail(',draw);self.assertIn('PGTDrawVisualArtwork(',draw)
         self.assertIn('PGTDrawExtraTouchRing(',draw)
         self.assertIn('!PGTVisualTailVisible(opacity)',renderer)
-        rt=(R/'runtime/PGTRuntime.m').read_text();schedule=rt[rt.index('- (void)scheduleGIFForTouchDemand'):rt.index('- (UIWindowScene *)sceneForSource:')]
+        rt=(R/'runtime/PGTRuntime.m').read_text();schedule=rt[rt.index('- (void)prepareSelectedArtworkIfAllowed'):rt.index('- (UIWindowScene *)sceneForSource:')]
         self.assertLess(schedule.index('if (![self permitted])'),schedule.index('publishAnimation:animation'))
     def test_managed_file_limits_and_no_extension_trust(self):
         s=(R/'prefs/PGTPrefsSupport.m').read_text()
@@ -129,11 +129,31 @@ int main(void) {
     def test_global_theme_artwork_survives_missing_bundle(self):
         renderer=(R/'shared/PGTVisualRenderer.h').read_text()
         self.assertIn('#import "PGTBuiltinArtworkData.h"',renderer)
-        self.assertIn('return PGTEmbeddedArtwork(style)',renderer)
-        self.assertIn('if (image) return image;',renderer)
+        self.assertIn('UIImage *embedded = PGTEmbeddedArtwork(style)',renderer)
+        self.assertIn('return embedded;',renderer)
+        self.assertIn('if (image) { [cache setObject:image forKey:key]; return image; }',renderer)
         ov=(R/'runtime/PGTOverlay.m').read_text()
         self.assertIn('[configuration.values[@"Style"] isEqualToString:@"gif"] ? nil : PGTVisualArtwork(bundle, style)',ov)
 
+    def test_still_media_and_builtin_theme_share_decode_scale(self):
+        helper=(R/'shared/PGTArtworkImage.h').read_text()
+        renderer=(R/'shared/PGTVisualRenderer.h').read_text()
+        gif=(R/'runtime/PGTGIF.m').read_text()
+        self.assertIn('PGTArtworkImageFromCGImage',helper)
+        self.assertIn('CGContextDrawImage(context',helper)
+        self.assertIn('CGBitmapContextCreateImage(context)',helper)
+        self.assertIn('PGTArtworkImageFromCGImage(image, 3.0)',helper)
+        self.assertIn('PGTArtworkImageFromData(data)',renderer)
+        self.assertIn('PGTArtworkImageFromData([NSData dataWithBytes:bytes length:length])',renderer)
+        self.assertIn('PGTArtworkImageFromCGImage(image, 3.0)',gif)
+        support=(R/'prefs/PGTPrefsSupport.m').read_text();preview=support[support.index('+ (UIImage *)previewForID:'):support.index('@end',support.index('+ (UIImage *)previewForID:'))]
+        self.assertIn('PGTArtworkImageFromCGImage(cg, 3.0)',preview)
+        self.assertIn('total += PGTFrameDelay(properties)',gif)
+        self.assertIn('animation->_ends = [ends copy]',gif)
+        # Static and animated sources converge on the same display helper.
+        ov=(R/'runtime/PGTOverlay.m').read_text();draw=ov[ov.index('- (void)drawRect:'):]
+        self.assertIn('UIImage *image = _animation ? [_animation imageAtElapsedTime:',draw)
+        self.assertIn('PGTDrawVisualArtwork(image, finger.location, size, above, alpha)',draw)
     def test_four_builtin_styles_and_explicit_bundle_lookup(self):
         ov=(R/'runtime/PGTOverlay.m').read_text()
         self.assertIn('PGTVisualArtwork(bundle, style)',ov)
